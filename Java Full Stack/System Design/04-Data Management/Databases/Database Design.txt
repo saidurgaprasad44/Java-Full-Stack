@@ -1,0 +1,557 @@
+Database:			Data & schema
+Database Query Languages: 	SQL, NoSQL etc.
+Database server/DBMS: 		MySQL, Oracle DB, IBM DB2, PostgreSQL, Microsoft SQL Server, MongoDB etc.
+Database Client Tools (GUI): 	pgAdmin, Oracle SQL Developer, MySQL Workbench, etc.
+Database Shells(CUI): 		PSQL etc.
+Database Connectivity:		JDBC, ORM, JPA/Hibernate, Spring Data JPA
+
+
+=======================================================================================================================================================================
+SQL vs NOSQL
+=======================================================================================================================================================================
+
+
+=======================================================================================================================================================================
+Normalization & Denormalization
+=======================================================================================================================================================================
+
+Primary Key: A non null unique column to identify each row
+Candidate Key: 
+Composite Primary Key: Multiple non null unique columns to identify the rows
+Foreign Key: Primary key of another table to maintain the relationship
+
+
+========================================================================================================================
+Normalization:
+========================================================================================================================
+
+------------------------------------------------------------
+First Normal Form (1NF)
+------------------------------------------------------------
+
+- Every column must contain atomic (indivisible) values. 
+- No multiple values in a single cell or repeating groups.
+
+
+Before 1NF:
+
+Student_ID	Name	Subjects
+--------------------------------
+1		John	Java, SQL
+2		Mike	Python, Java
+
+
+After 1NF:
+
+Student_ID	Name	Subject
+-------------------------------
+1		John	Java
+1		John	SQL
+2		Mike	Python
+2		Mike	Java
+
+
+------------------------------------------------------------
+Second Normal Form (2NF)
+------------------------------------------------------------
+
+- Must satisfy 1NF.
+- No partial dependency: every non-key attribute must depend on the entire candidate key, not just part of a composite candidate key.
+
+
+- Consider a table with composite primary key (student_id, course_id).
+
+student_id	course_id	student_name	course_name
+-----------------------------------------------------------
+1		101		John		Java
+1		102		John		SQL
+
+
+- Here:
+	- student_name depends only on student_id.
+	- course_name depends only on course_id.
+
+- Neither depends on the entire composite key.
+
+Solution: Split into separate tables:
+- Student(student_id, student_name)
+- Course(course_id, course_name)
+- Enrollment(student_id, course_id)
+
+
+------------------------------------------------------------
+Third Normal Form (3NF)
+------------------------------------------------------------
+
+- Must satisfy 2NF.
+- No transitive dependency of non-key attributes on a candidate key.
+
+
+employee_id	employee_name	department_id	department_name
+---------------------------------------------------------------
+1		John		10		Engineering
+2		Mike		10		Engineering
+
+
+Dependencies:
+- employee_id → department_id
+- department_id → department_name
+
+Therefore:
+- employee_id → department_name through department_id.
+
+Solution: Split into:
+- Employee(employee_id, employee_name, department_id)
+- Department(department_id, department_name)	
+
+
+------------------------------------------------------------
+Boyce-Codd Normal Form (BCNF)
+------------------------------------------------------------
+
+- For every non-trivial functional dependency X → Y, X must be a superkey.
+- every determinant must be a candidate key or superkey.
+
+
+=======================================================================================================================================================================
+ACID Properties
+=======================================================================================================================================================================
+
+- ACID properties are the four guarantees provided by database transactions to ensure data remains reliable and consistent, even when failures occur.
+
+------------------------------------------------------------
+Atomicity:
+------------------------------------------------------------
+
+- A transaction must either complete entirely or fail entirely.
+
+
+Example:
+
+- Consider an amount transfer transaction:
+	- Deduct ₹1,000 from Account A.
+	- Add ₹1,000 to Account B.
+
+
+BEGIN;
+
+UPDATE account
+SET balance = balance - 1000
+WHERE account_id = 1;
+
+UPDATE account
+SET balance = balance + 1000
+WHERE account_id = 2;
+
+COMMIT;
+
+
+- If something fails, the transaction will be rolled back:
+
+ROLLBACK;
+
+
+------------------------------------------------------------
+Consistency:
+------------------------------------------------------------
+
+- A transaction must take the database from one valid state to another valid state.
+- Transactions must preserve database rules and constraints.
+
+
+Example:
+
+- Suppose:
+	- Account A = ₹5,000
+	- Account B = ₹3,000
+	- Total = ₹8,000
+
+- After transferring ₹1,000:
+	- Account A = ₹4,000
+	- Account B = ₹4,000
+	- Total = ₹8,000
+
+
+Solution: Constraints + business rules + correct transaction logic
+
+- The database must preserve defined constraints and business invariants, for examples:
+	- Account balance cannot be negative (if enforced by the business rules).
+	- Primary keys must remain unique.
+	- Foreign key references must remain valid.
+
+
+------------------------------------------------------------
+Isolation:
+------------------------------------------------------------
+
+- Concurrent Transactions Should Not Interfere Incorrectly
+- Databases provide isolation levels such as:
+
+	- Read Uncommitted
+	- Read Committed
+	- Repeatable Read
+	- Serializable
+
+
+Example:
+
+- Imagine two users simultaneously trying to withdraw ₹1,000 from an account containing ₹1,500.
+- Without proper concurrency control, both transactions might read ₹1,500 and independently deduct ₹1,000.
+- This could result in an incorrect balance.
+
+
+Solution: Appropriate isolation level + locking/concurrency control
+
+- Isolation along with proper locking ensure concurrent transactions behave properly.
+
+
+------------------------------------------------------------
+Durability:
+------------------------------------------------------------
+
+- Once a transaction successfully commits, its changes should survive failures such as a database crash or restart.
+
+
+Example:
+
+- Transfer ₹1,000.
+- Database commits the transaction.
+- Server suddenly crashes.
+- Database restarts.
+
+Solution:
+
+- The committed transfer should still be present.
+- Databases achieve durability using mechanisms such as transaction logs (Write-Ahead Logging in PostgreSQL).
+
+
+=======================================================================================================================================================================
+Deadlocks
+=======================================================================================================================================================================
+
+- A database deadlock occurs when two or more transactions are waiting for each other to release locks, and none of them can proceed.
+- The database has a deadlock detection mechanism that aborts one of the transactions (the victim), rolls back the victim's changes while the other transaction continues
+- The database doesn't automatically retry the aborted transaction. The application must handle that.
+
+
+Example:
+
+- Suppose we have two accounts:
+	- Account A
+	- Account B
+
+- Two transactions are executing simultaneously.
+	- T1 transfers money from A to B.
+	- T2 transfers money from B to A.
+
+- Now T1 holds lock on A and waits for A, T2 holds lock on B and waits for A.
+- Neither can proceed.
+
+
+Prevention:
+
+- You cannot guarantee that deadlocks will never occur, but you can significantly reduce their likelihood.
+
+------------------------------------------------------------
+A. Always acquire locks in the same order 
+------------------------------------------------------------
+
+BEGIN;
+
+SELECT *
+FROM account
+WHERE account_id IN (1, 2)
+ORDER BY account_id
+FOR UPDATE;
+
+------------------------------------------------------------
+B. Keep transactions short
+------------------------------------------------------------
+
+- Avoid unnecessary operations inside a transaction like:
+	- Making external API calls while holding database locks.
+	- Performing lengthy calculations while holding locks.
+	- Waiting for user input inside a transaction.
+
+- The longer locks are held, the greater the possibility of deadlocks.
+
+------------------------------------------------------------
+C. Update records in a consistent order
+------------------------------------------------------------
+
+- When updating multiple records, follow a consistent ordering strategy.
+- For example, always update employee records in ascending employee ID order.
+
+------------------------------------------------------------
+D. Use appropriate locking
+------------------------------------------------------------
+
+- Don't unnecessarily use pessimistic locks such as SELECT FOR UPDATE when ordinary reads are sufficient.
+- Use locking only when required by your concurrency requirements.
+
+
+=======================================================================================================================================================================
+Sharding
+=======================================================================================================================================================================
+
+
+=======================================================================================================================================================================
+Partitioning
+=======================================================================================================================================================================
+
+
+=======================================================================================================================================================================
+Replication & Read Replicas
+=======================================================================================================================================================================
+
+
+=======================================================================================================================================================================
+Connection Pool
+=======================================================================================================================================================================
+
+Pool sizing should consider:
+
+- Database connection capacity.
+- Number of application instances.
+- Concurrent database workload.
+- Query execution time.
+- Transaction duration.
+- CPU and database throughput.
+
+
+
+=======================================================================================================================================================================
+Indexing & Query Optimization
+=======================================================================================================================================================================
+
+------------------------------------------------------------
+How Indexing Work Internally:
+------------------------------------------------------------
+
+- Indexing uses B-Tree
+- A B-Tree is a balanced tree data structure that stores sorted keys.
+
+
+                     30|60                 
+                  /    |    \ 
+                 /     |     \
+                /      |      \
+               /       |       \
+            10|20   30,40,50  60|70|80   
+
+
+Each node contains:
+- Sorted key values that act as separators that define ranges for the child nodes.
+- Pointers to child nodes.
+- At the leaf level, pointers to actual table rows or their locations (depending on the database and index type).
+
+
+Clustered Index:
+
+- A clustered index determines the physical/logical organization of the table's data around the indexed key.
+- Can reduce additional lookups to fetch table rows.
+
+Index/data pages:
+101	-	Full row data
+102	- 	Full row data
+103	-	Full row data
+104	- 	Full row data
+
+
+Non-clustered Index:
+
+- A non-clustered index is a separate index structure that stores indexed key values and references to the corresponding table records.
+
+Separate index:
+David	-	Pointer → ID 103
+John	-	Pointer → ID 101
+Mike	-	Pointer → ID 104
+Sam	-	Pointer → ID 102
+
+
+- Approximately O(log N) search complexity.
+- Indexes improve read performance but writes become slower.
+- Because, whenever an indexed column is inserted, updated or deleted, the database may also need to maintain the corresponding index structure.
+
+
+------------------------------------------------------------
+Inspect the Query Execution Plan:
+------------------------------------------------------------
+
+- Creating an index does not guarantee that the DB will use it.
+- It may use sequential scan if its cheaper in cases such as:
+	- The table is small
+	- The query retrieves a large percentage of the table
+
+- In other cases like below:
+	- Statistics are outdated
+	- The query is not using the indexed column effectively
+
+- , you can inspect using:
+
+
+EXPLAIN   or   EXPLAIN ANALYZE
+<query>        <query>
+
+
+Example:
+
+EXPLAIN ANALYZE
+SELECT *
+FROM employee
+WHERE department_id = 10;
+
+
+
+Field						What it tells you
+------------------------------------------------------------------
+Seq Scan / Index Scan / Index Only Scan		Access strategy
+Cost						Estimated execution cost
+rows						Estimated number of output rows
+actual rows					Actual number of output rows
+actual time					Actual execution time
+loops						Number of times a plan node executed
+Buffers						Database pages accessed, including cache hits and reads
+
+
+- Seq Scan: Sequentially scans the table.
+- Index Scan: Uses an index to retrieve rows.
+- Index Only Scan: Retrieves required data from the index without needing normal heap-row access (subject to visibility checks).
+
+
+========================================================================================================================
+Query Optimization:
+========================================================================================================================
+
+Query execution pipeline:
+
+
+SQL Query
+SELECT, FROM, WHERE, JOIN...
+   |
+   V
+Parsing and validation
+Syntax, tables, columns, data types
+   |
+   V
+Query rewriting
+Apply logical transformations
+   |
+   V
+Query optimization
+Evaluate access paths, join orders and algorithms
+   |
+   V
+Execution plan
+Choose the estimated lowest-cost plan
+   |
+   V
+Execute query
+Retrieve and return results
+
+
+
+------------------------------------------------------------
+Query optimization:
+------------------------------------------------------------
+
+- There are four important areas.
+
+
+
+A. Choosing the access path
+
+- The optimizer decides how to retrieve records.
+
+Example:
+
+SELECT *
+FROM employee
+WHERE employee_id = 105;
+
+
+Possible access paths:
+
+- Sequential Scan: Read table records and check the condition
+- Index Scan: Search index, then fetch matching table rows
+- Index Only Scan: Retrieve required columns from the index, subject to visibility checks
+
+
+
+B. Choosing the Join algorithm
+
+- Nested Loop Join:
+	- Take one row from the outer table.
+	- Find matching rows in the inner table.
+	- Repeat for every outer row. 
+
+- Hash Join:
+	- PostgreSQL builds a hash table using one input, usually the smaller input.
+	- It scans the other input.
+	- It hashes the join key and searches for matches.
+
+- Merge Join:
+	- Both inputs are sorted on the join columns.
+	- PostgreSQL compares the current keys.
+	- It advances through the sorted inputs to find matches.
+
+
+
+C. Choosing the Join order:
+
+Example:
+
+SELECT *
+FROM employee e
+JOIN department d
+    ON e.department_id = d.department_id
+JOIN location l
+    ON d.location_id = l.location_id
+WHERE l.city = 'Hyderabad';
+
+- The optimizer has multiple possible execution orders.
+
+Plan A:
+1. Employee JOIN Department.
+2. Result JOIN Location.
+3. Filter Hyderabad.
+
+Plan B:
+1. Find Hyderabad locations.
+2. Find departments belonging to those locations.
+3. Find employees belonging to those departments.
+
+- Plan B could be considerably cheaper if Hyderabad has only a few matching locations.
+- This is why filtering early can be beneficial.
+
+
+
+D. Cardinality Estimation:
+
+Example:
+
+SELECT *
+FROM employee
+WHERE department_id = 10;
+
+- PostgreSQL needs to estimate how many employees belong to department 10.
+- Imagine:
+	- Total employees: 1,000,000.
+	- Employees in department 10: 5,000.
+
+- If PostgreSQL estimates 5,000 matching records, it might choose an index-based strategy.
+- But if its statistics incorrectly estimate 800,000 matching records, it might choose a Sequential Scan.
+
+
+------------------------------------------------------------
+SQL query optimization techniques:
+------------------------------------------------------------
+
+- Avoid SELECT *
+- Use appropriate indexes
+- Avoid functions on indexed columns when possible while querying otherwise, it may prevent the ordinary index from being used efficiently.
+- Use composite indexes appropriately
+- Use pagination
+- Avoid unnecessary correlated subqueries
+
+=======================================================================================================================================================================

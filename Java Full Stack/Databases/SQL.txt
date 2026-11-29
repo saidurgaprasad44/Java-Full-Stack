@@ -1,12 +1,4 @@
 
-Database:
-Database Query Languages: 	SQL, NoSQL etc.
-Database server/DBMS: 		MySQL, Oracle DB, PostgreSQL, Microsoft SQL Server, MongoDB etc.
-Database Client Tools (GUI): 	pgAdmin, Oracle SQL Developer, MySQL Workbench, etc.
-Database Shells(CUI): 		PSQL etc.
-Database Connectivity:		JDBC, ORM, JPA/Hibernate, Spring Data JPA
-
-
 ===================================================================================================================================================================
 1. SQL fundamentals
 ===================================================================================================================================================================
@@ -97,8 +89,10 @@ VALUES
 (104, 'Migration', 2);
  
 ------------------------------------------------------------
+Data:
+------------------------------------------------------------
 
-EMPLOYEE:
+employee:
 
 emp_id	name	department_id	salary	manager_id
 --------------------------------------------------
@@ -108,9 +102,10 @@ emp_id	name	department_id	salary	manager_id
 4	David	20		90000	3
 5	Sarah	30		50000	1
 6	Mike	10		80000	2
+7	Sai	NULL		60000	4
 
 
-DEPARTMENT:
+department:
 
 department_id	department_name
 -------------------------------
@@ -120,7 +115,7 @@ department_id	department_name
 40		Marketing
 
 
-PROJECT:
+project:
 
 project_id	project_name	emp_id
 --------------------------------------
@@ -194,7 +189,7 @@ SELF JOIN
 ON AND
 ------------------------------------------------------------
 
-
+- 
 
 ------------------------------------------------------------
 CROSS JOIN
@@ -211,11 +206,13 @@ UNION & UNION ALL
 - UNION removes duplicate rows
 - UNION ALL retains duplicates and generally avoids the duplicate-elimination overhead
 
-------------------------------------------------------------
+========================================================================================================================
 Subqueries:
-------------------------------------------------------------
+========================================================================================================================
 
+------------------------------------------------------------
 Where can subqueries be used in a query:
+------------------------------------------------------------
 
 - In SELECT clause (Scalar Subquery)
 - In FROM / JOIN clauses (Derived Table)
@@ -223,8 +220,9 @@ Where can subqueries be used in a query:
 - In HAVING clause
 
 
-
+------------------------------------------------------------
 Single-row subquery: 
+------------------------------------------------------------
 
 - A subquery that generates a result of single row, single column 
 - In WHERE & HAVING clauses, it must be used with <, >, =, !=, IS, NOT IS
@@ -241,8 +239,9 @@ WHERE e.salary > (
 )
 
 
-
+------------------------------------------------------------
 Multi-row subquery:
+------------------------------------------------------------
 
 - A subquery that generates a result of multiple rows, single column
 - In WHERE & HAVING clauses, it is used with IN / NOT IN operators
@@ -260,8 +259,9 @@ WHERE e.department_id IN (
 )
 
 
-
+------------------------------------------------------------
 Multi-column subquery:
+------------------------------------------------------------
 
 - Subqueries that generate a result with multiple columns is compared with:
 	- '=' if it is guaranteed to produce only one row
@@ -280,13 +280,16 @@ where (e.salary, department_id) in (
 )
 
 
-
+------------------------------------------------------------
 EXISTS & NOT EXISTS:
+------------------------------------------------------------
 
 - 
 
 
+------------------------------------------------------------
 Correlated Subquery:
+------------------------------------------------------------
 
 SELECT e.*
 FROM employee e
@@ -298,8 +301,12 @@ WHERE e.salary = (
 
 
 ===================================================================================================================================================================
-3. Aggregations and SQL problems
+3. Aggregations & GROUP BY
 ===================================================================================================================================================================
+
+------------------------------------------------------------
+Aggregations:
+------------------------------------------------------------
 
 - SUM()
 - AVG()
@@ -309,10 +316,78 @@ WHERE e.salary = (
 - COUNT()
 
 ------------------------------------------------------------
+GROUP BY
+------------------------------------------------------------
+
+- A GROUP BY clause collapses rows with matching values into summary rows (groups) so you can run aggregate calculations on each group
+
+
+Example: Count employees per department
+
+Query:
+
+SELECT department_id, count(name) AS emp_count
+FROM employee
+GROUP BY department_id
+
+
+Grouped employee Table:
+
+Grouped Column        Columns outside GROUP BY
+      |          ________________|_______________  
+      |         |                                |
+      V         V                                V
+
+department_id | emp_id  name    salary  manager_id
+==================================================
+10            | 1       John    60000   NULL        
+              | 2       Alice   80000   1            <--- Group 10
+              | 6       Mike    80000   2           
+--------------------------------------------------
+20            | 3       Bob     70000   1            <--- Group 20
+              | 4       David   90000   3           
+--------------------------------------------------
+30            | 5       Sarah   50000   1            <--- Group 30
+--------------------------------------------------
+NULL          | 7       Sai     60000   4            <--- Group NULL
+
+
+- Cannot SELECT columns outside GROUP BY, as DB cannot decide which row value from that group to SELECT
+- Aggregations are applied to Columns outside GROUP BY
+
+------------------------------------------------------------
+HAVING
+------------------------------------------------------------
+
+- HAVING filters groups
+
+
+Example 1: Count employees per department excluding employees that are not assigned a department
+
+Query:
+
+SELECT department_id, count(name) AS emp_count
+FROM employee
+GROUP BY department_id
+HAVING department_id IS NOT NULL
+
+
+Example 2: Find departments with more than 1 employee
+
+Query:
+
+SELECT department_id
+FROM employee
+GROUP BY deparment_id
+HAVING count(department_id) > 1 AND department_id IS NOT NULL
+
+------------------------------------------------------------
 Conditional Aggregation:
 ------------------------------------------------------------
 
-Find the number of employees earning above and below 70,000 in each department.
+Example: Find the number of employees earning above and below 70,000 in each department.
+
+Query:
 
 SELECT
     department_id,
@@ -332,8 +407,95 @@ Ranks
 
 
 ===================================================================================================================================================================
-5. Indexes and query optimization
+5. Indexes and Query Optimization
 ===================================================================================================================================================================
+
+- An index is a database data structure that helps retrieve records faster without scanning the entire table.
+- Instead of looking up every row in the table, you look up the row in the index and jump to the relevant section.
+
+Syntax:
+
+CREATE INDEX index_name
+ON table_name (column_name);
+
+DROP INDEX index_name;
+
+------------------------------------------------------------
+Single-column Index:
+------------------------------------------------------------
+
+CREATE INDEX idx_employee_department
+ON employee(department_id);
+
+- Useful for queries like:
+
+SELECT *
+FROM employee
+WHERE department_id = 10;
+
+
+------------------------------------------------------------
+Composite Index (multiple columns):
+------------------------------------------------------------
+
+CREATE INDEX idx_employee_dept_salary
+ON employee(department_id, salary);
+
+- Useful for queries like:
+
+SELECT *
+FROM employee
+WHERE department_id = 10
+AND salary > 50000;
+
+
+CREATE INDEX idx_employee_dept_status_salary
+ON employee(department_id, status, salary DESC);
+
+- Useful for:
+
+SELECT *
+FROM employee
+WHERE department_id = 10
+AND status = 'ACTIVE'
+ORDER BY salary DESC;
+
+
+Leftmost Prefix Rule:
+
+- The index can generally help with:
+
+Query						Index usability
+---------------------------------------------------------------
+WHERE department_id = 10			Yes
+WHERE department_id = 10 AND salary > 50000	Yes
+WHERE salary > 50000				Generally no efficient leftmost-prefix lookup
+
+------------------------------------------------------------
+Unique index
+------------------------------------------------------------
+
+- Ensures that duplicate values cannot exist in the indexed column or combination of columns.
+
+CREATE UNIQUE INDEX idx_employee_email_unique
+ON employee(email);
+
+- A primary key automatically has a unique index in common relational databases, so you don't need to create another index for it.
+- Don't use a unique index on a column where duplicate values are allowed
+
+------------------------------------------------------------
+Partial / filtered index
+------------------------------------------------------------
+
+- Indexes only rows satisfying a condition. Support and syntax vary by database.
+
+CREATE INDEX idx_active_employees
+ON employee(department_id)
+WHERE status = 'ACTIVE';
+
+- Useful when queries frequently retrieve only active employees.
+
+
 
 
 ===================================================================================================================================================================

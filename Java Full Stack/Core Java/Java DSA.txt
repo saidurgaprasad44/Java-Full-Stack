@@ -826,7 +826,7 @@ Internal data structure:
 - In OpenJDK Java 17/21, the usual growth policy is approximately 1.5 times the previous capacity.
 - Resizing involves allocating a new array and copying existing references, which takes O(n) time.
 - However, resizing doesn't happen on every insertion. Therefore, repeated add() operations at the end have amortized O(1) time complexity.
-- If you know the approximate number of elements beforehand, you can reduce resizing:
+- If you know the approximate number of elements beforehand, you can reduce resizing by:
 
 List<Employee> employees = new ArrayList<>(1000);
 
@@ -1216,7 +1216,7 @@ Removal/poll():
 - Remove the root, which is the smallest element.
 - Move the last element to the root
 - Compare the root with its children using 2 * i + 1 (Left child) and 2 * i + 2 (Right child)
-- If the greater than its children, swap with the smaller child - Heapify downward (sift-down)
+- If its greater than its children, swap with the smaller child - Heapify downward (sift-down)
 - Continue until the heap property is restored.
 
 

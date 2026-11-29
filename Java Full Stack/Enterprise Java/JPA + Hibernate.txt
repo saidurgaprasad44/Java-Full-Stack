@@ -1799,7 +1799,7 @@ N+1 SOLUTION #2: ENTITY GRAPH
 ------------------------------------------------------------
 
 - An Entity Graph is a JPA mechanism for defining which attributes/relationships should be fetched for a particular operation.
-- It separates the fetch plan from the JPQL query itself.
+- FetchType determines the global fetch plan while EntityGraph separates the fetch plan from the JPQL query itself.
 
 Example:
 
@@ -1813,7 +1813,15 @@ Example:
     ....
   }
 
+- Then while querying, get the graph already defined:
+
+  EntityGraph<?> graph = entityManager.getEntityGraph("department-with-employees");
+
+
+
   or
+
+
 
   EntityGraph<Department> graph = entityManager.createEntityGraph(Department.class); //creates a fetch plan for Department.
   graph.addAttributeNodes("employees"); //tells Hibernate to fetch the employees association too.
@@ -1823,18 +1831,13 @@ Example:
 - Apply the Entity Graph:
 
 
-  EntityGraph<?> graph =
-    entityManager.getEntityGraph(
-        "department-with-employees"
-    );
 
-  List<Department> departments =
-    entityManager.createQuery(
-        "SELECT d FROM Department d",
-        Department.class
-    )
-    .setHint("jakarta.persistence.fetchgraph", graph)
-    .getResultList();
+  List<Department> departments = entityManager.createQuery(
+            "SELECT d FROM Department d",
+            Department.class
+        )
+        .setHint("jakarta.persistence.fetchgraph", graph)
+        .getResultList();
 
 
 ------------------------------------------------------------

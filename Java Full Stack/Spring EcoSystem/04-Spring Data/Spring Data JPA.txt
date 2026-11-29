@@ -642,7 +642,7 @@ Examples:
 
 
 ------------------------------------------------------------
-Custom Repository Interface
+Custom Repository Implementation
 ------------------------------------------------------------
 
 - A repository can be composed from a standard Spring Data repository and a custom repository interface.
@@ -650,20 +650,12 @@ Custom Repository Interface
 Example:
 
     public interface UserRepositoryCustom {
-
         List<User> findUsersUsingCustomLogic();
     }
-
 
     public interface UserRepository extends JpaRepository<User, Long>, UserRepositoryCustom {
     }
 
-- The standard repository functionality and custom functionality can therefore coexist.
-
-
-------------------------------------------------------------
-Custom Repository Implementation
-------------------------------------------------------------
 
 - The custom interface can have an implementation containing the specialized persistence logic.
 
@@ -678,13 +670,15 @@ Example:
         public List<User> findUsersUsingCustomLogic() {
 
             // custom JPA logic
-
             return ...;
         }
     }
 
-- This allows direct use of EntityManager when the standard repository abstraction is insufficient.
 
+- This allows direct use of EntityManager when the standard repository abstraction is insufficient.
+- The Spring implementation SimpleJpaRepository of JpaRepository provides standard methods like save(), findById(), findAll(), and delete()
+- The custom implementation provides findUsersUsingCustomLogic()
+- The standard repository functionality and custom functionality can therefore coexist.
 
 
 =======================================================================================================================================================================
@@ -741,8 +735,7 @@ public class Department {
 Repository:
 
 @Repository
-public interface DepartmentRepository
-        extends JpaRepository<Department, Long> {
+public interface DepartmentRepository extends JpaRepository<Department, Long> {
 
     @EntityGraph(
         value = "Department.withEmployees",

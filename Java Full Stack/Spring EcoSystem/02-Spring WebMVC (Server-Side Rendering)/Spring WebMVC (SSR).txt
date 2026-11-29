@@ -42,12 +42,21 @@ ViewResolver
    v
 Browser
 
-------------------------------------------------------------
+=======================================================================================================================================================================
 DISPATCHERSERVLET
-
+=======================================================================================================================================================================
 
 - `DispatcherServlet` is a Spring MVC `Servlet`.
 - It acts as the central entry point for Spring MVC requests.
+
+
+Request A ─┐
+Request B ─┼→ DispatcherServlet
+Request C ─┘          
+                       ↓
+             Appropriate Controller
+
+
 - The Servlet container invokes it when the incoming request matches its servlet mapping.
 - It coordinates request processing rather than containing application-specific business logic.
 - Major responsibilities include:
@@ -58,28 +67,6 @@ DISPATCHERSERVLET
   - Resolving the view.
   - Coordinating exception handling.
 
-------------------------------------------------------------
-FRONT CONTROLLER PATTERN
-
-
-- Front Controller is a design pattern where a single central component receives and coordinates requests.
-- Spring MVC implements the Front Controller pattern using `DispatcherServlet`.
-
-- Without a Front Controller:
-
-Request A → Servlet A
-Request B → Servlet B
-Request C → Servlet C
-
-- With Spring MVC:
-
-Request A ─┐
-Request B ─┼→ DispatcherServlet
-Request C ─┘          
-                       ↓
-             Appropriate Controller
-
-- Centralizing request processing allows common concerns such as routing and exception handling to be handled consistently.
 
 =======================================================================================================================================================================
 HANDLERMAPPING
@@ -89,23 +76,23 @@ HANDLERMAPPING
 - In annotation-based Spring MVC applications, the handler is typically a controller method.
 - It uses request information such as URL, HTTP method, and mapping conditions to identify the appropriate handler.
 
-- Example:
+
+Example:
+
 
 @GetMapping("/employees")
 public String getEmployees() {
     ...
 }
 
-- For:
 
-GET /employees
-
+- For: GET /employees
 - HandlerMapping identifies:
 
 EmployeeController.getEmployees()
 
+
 - Spring MVC provides the HandlerMapping implementations.
-- Developers normally do not implement HandlerMapping themselves.
 - For annotation-based controllers, an important implementation is `RequestMappingHandlerMapping`.
 - It understands annotations such as:
 
@@ -116,9 +103,6 @@ EmployeeController.getEmployees()
   - `@DeleteMapping`
 
 - An application can have multiple HandlerMappings.
-- They are application-level MVC infrastructure components.
-- They are not created separately for each controller.
-
 - Conceptually:
 
 DispatcherServlet
@@ -158,20 +142,16 @@ Invoke Handler
 
 - Spring MVC provides HandlerAdapter implementations.
 - For annotation-based controller methods, an important implementation is `RequestMappingHandlerAdapter`.
-- Developers normally do not implement HandlerAdapter themselves.
 - An application can have multiple HandlerAdapters.
-- They are application-level infrastructure components, not one per controller.
 
 =======================================================================================================================================================================
 CONTROLLER
 =======================================================================================================================================================================
 
 - A controller handles incoming web requests.
-- In Spring MVC SSR applications, controllers are commonly annotated with `@Controller`.
 - `@Controller` makes the class a Spring-managed component suitable for MVC request handling.
-- The controller generally delegates business logic to the service layer.
 
-- Example:
+Example:
 
 @Controller
 public class EmployeeController {
@@ -179,11 +159,8 @@ public class EmployeeController {
     @GetMapping("/employees")
     public String getEmployees(Model model) {
 
-        List<Employee> employees =
-                employeeService.findAll();
-
+        List<Employee> employees = employeeService.findAll();
         model.addAttribute("employees", employees);
-
         return "employees";
     }
 }
@@ -197,7 +174,7 @@ public class EmployeeController {
 
 ------------------------------------------------------------
 REQUEST MAPPING
-
+------------------------------------------------------------
 
 - Spring MVC maps HTTP requests to controller methods using mapping annotations.
 - Common annotations:
@@ -226,7 +203,6 @@ MODEL
 =======================================================================================================================================================================
 
 - `Model` is a Spring MVC abstraction used to carry data from the controller to the view.
-- It is not the same as a JPA entity model or database model.
 - It represents data that should be made available to the view during the current request.
 
 - Example:
@@ -242,7 +218,7 @@ Model
 
 ------------------------------------------------------------
 MODEL.ADDATTRIBUTE()
-
+------------------------------------------------------------
 
 - `addAttribute()` adds data to the Model using a name-value pair.
 
@@ -256,6 +232,7 @@ model.addAttribute("employees", employees);
 
 ------------------------------------------------------------
 Passing data from Controller → View
+------------------------------------------------------------
 
 - When the controller returns, the DispatcherServlet has the model and the logical view name
 - It passes these to the view-rendering mechanism
@@ -272,7 +249,7 @@ How does the JSP access it?
 
 ------------------------------------------------------------
 MODEL VS SERVLET REQUEST ATTRIBUTES
-
+------------------------------------------------------------
 
 - In a traditional Servlet application, data can be passed to a JSP using request attributes.
 - Servlet approach:
@@ -427,7 +404,7 @@ public InternalResourceViewResolver viewResolver() {
 
 ------------------------------------------------------------
 MULTIPLE VIEWRESOLVERS
-
+------------------------------------------------------------
 
 - Spring MVC can have multiple ViewResolvers.
 - They are application-level infrastructure components.
@@ -514,20 +491,6 @@ JSP
 
 
 =======================================================================================================================================================================
-FILTERS
-=======================================================================================================================================================================
-
-[Placeholder - To be added — Servlet Filter concepts and configuration]
-
-
-=======================================================================================================================================================================
-INTERCEPTORS
-=======================================================================================================================================================================
-
-[Placeholder - To be added — Spring MVC Interceptor concepts and configuration]
-
-
-=======================================================================================================================================================================
 CONFIGURATION
 =======================================================================================================================================================================
 
@@ -560,7 +523,7 @@ web.xml
     → Filters
 
 root-context.xml
-    → Configuration for Root ApplicationContext
+    → Configuration for Root WebApplicationContext
     → Services / Repositories / DB / Transactions / ...
 
 dispatcher-servlet.xml
@@ -601,9 +564,7 @@ DISPATCHERSERVLET CONFIGURATION
 - With Java-based configuration, the Servlet can be registered programmatically.
 
 
-XML-based configuration:
-
-- Configure in `web.xml`.
+XML-based configuration: web.xml
 
 
 <servlet>
@@ -624,9 +585,10 @@ XML-based configuration:
 - By convention, when no explicit context configuration location is provided, the DispatcherServlet looks for: dispatcher-servlet.xml
 
 
-Java-based configuration:
 
-- Configure in `WebAppInitializer.java`.
+
+Java-based configuration: WebAppInitializer.java
+
 
 public class WebAppInitializer extends AbstractAnnotationConfigDispatcherServletInitializer {
 
@@ -641,6 +603,7 @@ public class WebAppInitializer extends AbstractAnnotationConfigDispatcherServlet
     }
 }
 
+
 - `AbstractAnnotationConfigDispatcherServletInitializer` allows the DispatcherServlet and its WebApplicationContext to be configured without `web.xml`.
 - The Servlet container discovers the initializer through Servlet 3+ container startup mechanisms.
 
@@ -649,7 +612,6 @@ public class WebAppInitializer extends AbstractAnnotationConfigDispatcherServlet
 WEBAPPLICATIONCONTEXT
 ------------------------------------------------------------
 
-- Spring's ApplicationContext is the container that creates and manages the application's Spring beans.
 - `WebApplicationContext` is a web-aware implementation of Spring's `ApplicationContext`.
 - Spring Web MVC applications (both SSR & REST) can contain TWO WebApplicationContexts
 
@@ -658,7 +620,7 @@ WEBAPPLICATIONCONTEXT
 
 - A traditional Spring MVC application can have:
 
-  - Only the DispatcherServlet's WebApplicationContext
+  - Only the DispatcherServlet's WebApplicationContext or
   - A root WebApplicationContext + a DispatcherServlet's child WebApplicationContext
 
 - A separate root context is optional and created manually by configuring the ContextLoaderListener
@@ -1125,7 +1087,7 @@ EXCEPTION HANDLING
 
 ------------------------------------------------------------
 @EXCEPTIONHANDLER
-
+------------------------------------------------------------
 
 - `@ExceptionHandler` identifies a method that handles a particular exception.
 - It can be defined inside a controller.
@@ -1172,7 +1134,7 @@ HTML Response
 
 ------------------------------------------------------------
 @CONTROLLERADVICE
-
+------------------------------------------------------------
 
 - `@ControllerAdvice` allows controller-related behavior to be applied across multiple controllers.
 - It is commonly used to centralize exception handling.
