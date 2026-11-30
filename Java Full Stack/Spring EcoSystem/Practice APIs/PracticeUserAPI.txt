@@ -1,0 +1,113 @@
+@RestController
+@Validated
+@RequestMapping("users")
+public class UserController{
+
+
+	private final UserService service;
+
+	public UserController(UserService service){
+		this.service = service;
+	}
+
+	@GetMapping
+	public Page<UserResponse> findAll(@RequestParam(defaultValue = "0") @Min(0) int page,
+				@RequestParam(defaultValue = "20") @Min(1) @Max(100) int size,
+				@RequestParam(defaultValue = "name") String sortBy,
+				@RequestParam(defaultValue = "ASC") String direction){
+		return service.findAll(page, size, sortBy, direction);
+	}
+
+	@GetMapping("/{id}")
+	public UserResponse findById(@PathVariable @Min(1) long id){
+
+		return  service.findById(id);
+	}
+}
+
+@Service
+public class UserService{
+
+	private static final Set<String> ALLOWED_SORT_FIELDS = Set.of("id", "name", "email");
+	private final UserRepository repo;
+
+	public UserService(UserRepository repo){
+		this.repo = repo;
+	}
+
+	public Page<UserResponse> findAll(int page, int size, String sortBy, String direction){
+
+		if(!(ALLOWED_SORT_FIELDS.contains(sortBy))) throw new IllegalArgumentException("Invalid sort field " + sortBy + " Allowed sort fields " + ALLOWED_SORT_FIELDS);
+
+		Sort sort = direction.equalsIgnoreCase("desc")
+					?Sort.by(sortBy).descending()
+					:Sort.by(sortBy).ascending();
+		
+		Pageable pageable = PageRequest.of(page, size, sort);
+		return repo.findAll(pageable)
+					.map(user -> new UserResponse(user.getId(), user.getName()));
+	}
+	
+	public UserResponse findById(long id){
+		return repo.findById(id)
+				.map(user -> new UserResponse(user.getId(), user.getName()))
+				.orElseThrow(() -> new ResourceNotFoundException("User Not Found " + id));
+	}
+}
+
+@RestControllerAdvice
+public class GlobalExceptionHandler{
+
+	@ExceptionHandler(ResourceNotFoundException.class)
+	public ResponseEntity<ErrorResponse> handleResourceNotFoundException(ResourceNotFoundException ex){
+
+		ErrorResponse error = new ErrorResponse("Resource Not Found", ex.getMessage());
+		
+		return ResponseEntity
+				.status(HttpStatus.NOT_FOUND)
+				.body(error);
+	}
+
+	@ExceptionHandler(IllegalArgumentException.class)
+	public ResponseEntity<ErrorResponse> handleIllegalArgumentException(IllegalArgumentException ex){
+
+		ErrorResponse error = new ErrorResponse("Bad Request ", ex.getMessage());
+		
+		return ResponseEntity
+				.status(HttpStatus.BAD_REQUEST)
+				.body(error);
+	}
+	
+	@ExceptionHandler(ConstraintViolationException.class)
+	public ResponseEntity<ErrorResponse> handleConstraintViolationException(ConstraintViolationException ex){
+
+		ErrorResponse error = new ErrorResponse("Constraints violated ", ex.getMessage());
+		
+		return ResponseEntity
+				.status(HttpStatus.BAD_REQUEST)
+				.body(error);
+	}
+
+}
+
+
+@ResponseStatus(HttpStatus.NOT_FOUND)
+public class ResourceNotFoundException extends RuntimeException {
+
+	public ResourceNotFoundException(String message){
+		super(message);
+	}
+}
+
+public class ErrorResponse{
+
+	private String code;
+	private String message;
+
+	public ErrorResponse(String code, String message){
+		this.code = code;
+		this.message = message;
+	}
+	
+	//getters...
+}

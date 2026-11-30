@@ -1237,6 +1237,12 @@ public class CustomException {
 }
 
 
+- Custom exceptions must be thrown explicitly:
+	- if Statement
+	- Optional.orElseThrow()
+	- try-catch (Wrapping)
+	- Validation Annotations Ex: public void register(@Valid @RequestBody UserDto dto)
+
 ------------------------------------------------------------
 Exception wrapping
 ------------------------------------------------------------
@@ -1254,6 +1260,18 @@ catch (SQLException e) {
 
 - The second constructor argument preserves the cause.
 - This is useful when translating infrastructure exceptions into application-level exceptions without losing debugging information.
+
+
+Low-level Exceptions:
+
+- These are technical/infrastructure errors (like SQLException, IOException, NullPointerException etc)
+- They can be checked or unchecked exceptions.
+
+
+High-level Exceptions:
+
+- These are business/domain errors (like OrderProcessingException, UserNotFoundException, InsufficientBalanceException)
+- These can be checked or unchecked exceptions too.
 
 
 ------------------------------------------------------------

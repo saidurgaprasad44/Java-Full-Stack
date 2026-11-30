@@ -2,15 +2,14 @@
 SPRING SECURITY FUNDAMENTALS
 =======================================================================================================================================================================
 
-- What Spring Security Provides
 - Spring Security integrates with the Servlet-based Spring MVC application through a security filter chain.
 - Security is applied before the request reaches the DispatcherServlet/controller.
 - Main responsibilities provided by Spring Security:
-  - Authentication
-  - Authorization
-  - SecurityContext management
-  - Security exception handling
-  - Security-related request filtering
+	- Authentication
+	- Authorization
+	- SecurityContext management
+	- Security exception handling
+	- Security-related request filtering
 
 - In a Spring MVC application, the request generally passes through:
 
@@ -26,7 +25,7 @@ SPRING SECURITY FUNDAMENTALS
     FilterChainProxy
       |
       v
-    Security Filters
+    SecurityFilterChain (Filters)
       |
       v
     DispatcherServlet
@@ -38,24 +37,27 @@ SPRING SECURITY FUNDAMENTALS
     Response
 
 ------------------------------------------------------------
-- Authentication
+Authentication
+------------------------------------------------------------
 
-  - Determines whether Spring Security can establish an authenticated identity for the request.
-  - A successful authentication results in an Authentication object.
-  - The Authentication object is stored in the SecurityContext.
+- Determines whether Spring Security can establish an authenticated identity for the request.
+- A successful authentication results in an Authentication object.
+- The Authentication object is stored in the SecurityContext.
 
 ------------------------------------------------------------
-- Authorization
+Authorization
+------------------------------------------------------------
 
-  - Uses the current Authentication and its GrantedAuthority values to determine whether access is allowed.
-  - Authorization normally happens after authentication has been established.
-  - A request can therefore be:
-    - Unauthenticated
-    - Authenticated but unauthorized
-    - Authenticated and authorized
+- Uses the current Authentication and its GrantedAuthority values to determine whether access is allowed.
+- Authorization normally happens after authentication has been established.
+- A request can therefore be:
+	- Unauthenticated
+	- Authenticated but unauthorized
+	- Authenticated and authorized
 
 ------------------------------------------------------------
-- Authentication vs Authorization
+Authentication vs Authorization
+------------------------------------------------------------
 
     Request
        |
@@ -74,39 +76,48 @@ SPRING SECURITY FUNDAMENTALS
        +----> Deny -----> 403 / AccessDeniedHandler
 
 ------------------------------------------------------------
-- SecurityContext
+SecurityContext
+------------------------------------------------------------
 
-  - SecurityContext represents the security state associated with the current request.
-  - Its primary security information is the Authentication object.
+- SecurityContext represents the security state associated with the current request.
+- Its primary security information is the Authentication object.
 
-  - Typical relationship:
+- Typical relationship:
 
     SecurityContext
          |
-         +---- Authentication
+         +---Authentication
                        |
-                       +---- Principal
-                       +---- Authorities
-                       +---- Authentication state
+                       +---Principal
+                       +---GrantedAuthority
+                       +---Authentication state
 
 ------------------------------------------------------------
-- SecurityContextHolder
+SecurityContextHolder
+------------------------------------------------------------
 
-  - SecurityContextHolder provides access to the current SecurityContext.
-  - Application code can obtain the current Authentication through it.
+- SecurityContextHolder provides access to the current SecurityContext.
+- Application code can obtain the current Authentication through it.
 
-    SecurityContext context =
-        SecurityContextHolder.getContext();
+    SecurityContext context = SecurityContextHolder.getContext();
 
-    Authentication authentication =
-        context.getAuthentication();
+    Authentication authentication = context.getAuthentication();
 
-  - In the normal servlet request model, the SecurityContext is associated with the current thread during request processing.
+- In the normal servlet request model, the SecurityContext is associated with the current thread during request processing.
 
 ------------------------------------------------------------
-- Authentication stored in SecurityContext
+Authentication Object
+------------------------------------------------------------
 
-  - After successful authentication:
+- Authentication is the Spring Security representation of the currently authenticated identity.
+- It provides information such as:
+	- Principal
+	- Credentials
+	- GrantedAuthority values
+	- Authentication state
+
+- During authentication, an authentication request token can initially represent the credentials supplied by the client.
+- After successful authentication, the Authentication object represents the authenticated identity.
 
     Authentication
           |
@@ -116,28 +127,18 @@ SPRING SECURITY FUNDAMENTALS
           v
     SecurityContextHolder
 
-  - Code executing during the request can retrieve the authenticated user through SecurityContextHolder.
+
+- Code executing during the request can retrieve the authenticated user through SecurityContextHolder.
+
 
 ------------------------------------------------------------
-- Authentication Object
-
-  - Authentication is the Spring Security representation of the currently authenticated identity.
-  - It provides information such as:
-    - Principal
-    - Credentials
-    - GrantedAuthority values
-    - Authentication state
-
-  - During authentication, an authentication request token can initially represent the credentials supplied by the client.
-  - After successful authentication, the Authentication object represents the authenticated identity.
-
+Principal
 ------------------------------------------------------------
-- Principal
 
-  - Principal represents the authenticated user identity.
-  - Its actual type depends on the authentication mechanism and configuration.
+- Principal represents the authenticated user identity.
+- Its actual type depends on the authentication mechanism and configuration.
 
-  - Example:
+- Example:
 
     Authentication authentication =
         SecurityContextHolder
@@ -147,43 +148,46 @@ SPRING SECURITY FUNDAMENTALS
     Object principal = authentication.getPrincipal();
 
 ------------------------------------------------------------
-- Authentication state
+Authentication state
+------------------------------------------------------------
 
-  - Authentication has an authenticated state.
-  - Spring Security uses the resulting Authentication object throughout the request to perform authorization and provide access to the authenticated identity.
+- Authentication has an authenticated state.
+- Spring Security uses the resulting Authentication object throughout the request to perform authorization and provide access to the authenticated identity.
 
 ------------------------------------------------------------
-- GrantedAuthority
+GrantedAuthority
+------------------------------------------------------------
 
-  - GrantedAuthority represents an authority assigned to the authenticated user.
-  - Authorities are stored inside Authentication.
+- GrantedAuthority represents an authority assigned to the authenticated user.
+- Authorities are stored inside Authentication.
 
     Authentication
          |
-         +---- Principal
+         +---Principal
          |
-         +---- GrantedAuthority
+         +---GrantedAuthority
          |       |
-         |       +---- ROLE_ADMIN
-         |       +---- REPORT_READ
+         |       +---ROLE_ADMIN
+         |       +---REPORT_READ
          |
-         +---- Authentication state
+         +---Authentication state
 
-  - Authorization decisions use these authorities.
+- Authorization decisions use these authorities.
 
 ------------------------------------------------------------
-- Roles vs Authorities
+Roles vs Authorities
+------------------------------------------------------------
 
-  - Spring Security ultimately works with GrantedAuthority values.
-  - A role is represented as an authority with the ROLE_ prefix.
+- Spring Security ultimately works with GrantedAuthority values.
+- A role is represented as an authority with the ROLE_ prefix.
 
-  - Example:
+- Example:
 
     ROLE_ADMIN
 
-  - hasRole("ADMIN") internally works with the corresponding ROLE_ADMIN authority.
-  - hasAuthority("ROLE_ADMIN") checks the authority value directly.
-  - Therefore:
+- hasRole("ADMIN") internally works with the corresponding ROLE_ADMIN authority.
+- hasAuthority("ROLE_ADMIN") checks the authority value directly.
+- Therefore:
 
     hasRole("ADMIN")
           |
@@ -199,13 +203,94 @@ SPRING SECURITY FUNDAMENTALS
 SPRING SECURITY ARCHITECTURE
 =======================================================================================================================================================================
 
-- DelegatingFilterProxy
+------------------------------------------------------------
+General Spring Security Request Flow:
+------------------------------------------------------------
 
-  - DelegatingFilterProxy is the Servlet filter registered with the Servlet container.
-  - It delegates filter processing to a Spring-managed bean.
-  - Spring Security uses it to connect the Servlet container's filter mechanism with the Spring Security filter infrastructure.
 
-  - Flow:
+HTTP Request
+    |
+    v
+Servlet Container
+    |
+    v
+DelegatingFilterProxy
+    |
+    v
+FilterChainProxy
+    |
+    |-selects the matching SecurityFilterChain
+    |
+    v
+Security Filters
+    |
+    |-SecurityContext handling
+    |       |
+    |       |-SecurityContextRepository
+    |       |-Checks if SecurityContext is available
+    |       |-loads/restores SecurityContext if yes
+    |       |
+    |       v
+    |   SecurityContextHolder
+    |       |
+    |       v
+    |   SecurityContext
+    |       |
+    |       v
+    |   Authentication
+    |
+    |
+    |-Authentication Filter
+    |       |
+    |       |-authentication mechanism to extract User State
+    |       |-creates Authentication token
+    |       |
+    |       v
+    |   AuthenticationManager
+    |       |
+    |       v
+    |   AuthenticationProvider
+    |       |
+    |       |-authentication-specific processing
+    |       |
+    |       v
+    |   Authentication
+    |       |
+    |       v
+    |   SecurityContext
+    |
+    |
+    |-AuthorizationFilter
+    |       |
+    |       |-AuthorizationManager
+    |       |-checks Authentication
+    |       |-checks GrantedAuthority
+    |       |
+    |       +---allows request
+    |       |
+    |       +---denies request
+    |                   |
+    |                   v
+    |             AccessDeniedHandler
+    |
+    v
+DispatcherServlet
+    |
+    v
+Controller
+    |
+    v
+Response
+
+------------------------------------------------------------
+DelegatingFilterProxy
+------------------------------------------------------------
+
+- DelegatingFilterProxy is the Servlet filter registered with the Servlet container.
+- It delegates filter processing to a Spring-managed bean.
+- Spring Security uses it to connect the Servlet container's filter mechanism with the Spring Security filter infrastructure.
+
+- Flow:
 
     Tomcat
       |
@@ -219,14 +304,15 @@ SPRING SECURITY ARCHITECTURE
     FilterChainProxy
 
 ------------------------------------------------------------
-- FilterChainProxy
+FilterChainProxy
+------------------------------------------------------------
 
-  - FilterChainProxy is the central Spring Security filter.
-  - It receives the request from DelegatingFilterProxy.
-  - It determines which SecurityFilterChain applies to the request.
-  - It then executes the filters belonging to that chain.
+- FilterChainProxy is the central Spring Security filter.
+- It receives the request from DelegatingFilterProxy.
+- It determines which SecurityFilterChain applies to the request.
+- It then executes the filters belonging to that chain.
 
-  - Flow:
+- Flow:
 
     DelegatingFilterProxy
             |
@@ -240,68 +326,62 @@ SPRING SECURITY ARCHITECTURE
       Execute filters
 
 ------------------------------------------------------------
-- Security Filter Chain
+Security Filter Chain
+------------------------------------------------------------
 
-  - Spring Security implements request security primarily through Servlet filters.
-  - A SecurityFilterChain contains the Spring Security filters that should process a matching request.
-  - The filters execute in a defined order.
-  - A request can pass through multiple security filters before reaching DispatcherServlet.
+- Spring Security implements request security primarily through Servlet filters.
+- A SecurityFilterChain contains the Spring Security filters that should process a matching request.
+- The filters execute in a defined order.
+- A request can pass through multiple security filters before reaching DispatcherServlet.
 
-  - Typical flow:
+- Typical flow:
 
     HTTP Request
          |
          v
     SecurityFilterChain
          |
-         +---- Security Filter
+         +---Security Filter
          |
-         +---- Security Filter
+         +---Security Filter
          |
-         +---- Security Filter
+         +---Security Filter
          |
          v
     DispatcherServlet
 
 ------------------------------------------------------------
-- Multiple SecurityFilterChains
+Multiple SecurityFilterChains
+------------------------------------------------------------
 
-  - FilterChainProxy can contain multiple SecurityFilterChain instances.
-  - It selects the appropriate chain based on request matching.
-  - The selected chain processes the request.
+- FilterChainProxy can contain multiple SecurityFilterChain instances.
+- It selects the appropriate chain based on request matching.
+- The selected chain processes the request.
 
 ------------------------------------------------------------
-- Security Filters
+Security Filters
+------------------------------------------------------------
 
-  - Individual security features are implemented through filters.
+- Individual security features are implemented through filters.
+- Depending on configuration, the chain can contain filters responsible for:
+	- Authentication
+	- Authorization
+	- SecurityContext management
+	- CSRF
+	- CORS
+	- Exception handling
+	- Logout
+	- Other security processing
 
-  - Depending on configuration, the chain can contain filters responsible for:
-    - Authentication
-    - Authorization
-    - SecurityContext management
-    - CSRF
-    - CORS
-    - Exception handling
-    - Logout
-    - Other security processing
+Filter execution
 
-  - Filters can:
-    - Inspect the request
-    - Modify security state
-    - Establish Authentication
-    - Reject the request
-    - Continue the filter chain
+- A security filter can either:
+	- Process the request and continue
+	- Establish security state and continue
+	- Reject the request
+	- Delegate to another security component
 
-
-- Filter execution
-
-  - A security filter can either:
-    - Process the request and continue
-    - Establish security state and continue
-    - Reject the request
-    - Delegate to another security component
-
-  - Simplified:
+- Simplified:
 
     Request
        |
@@ -318,41 +398,42 @@ SPRING SECURITY ARCHITECTURE
     DispatcherServlet
 
 ------------------------------------------------------------
-- SecurityContextHolder
+SecurityContextHolder
+------------------------------------------------------------
 
-  - SecurityContextHolder provides the current SecurityContext to Spring Security components and application code.
-
-  - During request processing:
+- SecurityContextHolder provides the current SecurityContext to Spring Security components and application code.
+- During request processing:
 
     SecurityContext
          |
          v
     SecurityContextHolder
          |
-         +---- Authentication
+         +---Authentication
          |
-         +---- Authorities
+         +---Authorities
 
-  - Example:
+- Example:
 
     Authentication authentication =
         SecurityContextHolder
             .getContext()
             .getAuthentication();
 
-  - The current thread can therefore access the Authentication established for that request.
+- The current thread can therefore access the Authentication established for that request.
 
 ------------------------------------------------------------
-- AuthenticationManager
+AuthenticationManager
+------------------------------------------------------------
 
-  - AuthenticationManager is responsible for processing an Authentication request.
-  - Its main method is:
+- AuthenticationManager is responsible for processing an Authentication request.
+- Its main method is:
 
     Authentication authenticate(Authentication authentication)
 
-  - Authentication filters normally create an Authentication token and pass it to AuthenticationManager.
+- Authentication filters normally create an Authentication token and pass it to AuthenticationManager.
 
-  - Flow:
+- Flow:
 
     Authentication Filter
             |
@@ -366,36 +447,37 @@ SPRING SECURITY ARCHITECTURE
     AuthenticationProvider
 
 ------------------------------------------------------------
-- AuthenticationProvider
+AuthenticationProvider
+------------------------------------------------------------
 
-  - AuthenticationManager delegates authentication to one or more AuthenticationProvider implementations.
-  - An AuthenticationProvider determines whether it supports a particular Authentication type.
-  - If supported, it performs the authentication.
+- AuthenticationManager delegates authentication to one or more AuthenticationProvider implementations.
+- An AuthenticationProvider determines whether it supports a particular Authentication type.
+- If supported, it performs the authentication.
 
-  - Flow:
+- Flow:
 
     AuthenticationManager
             |
             v
     AuthenticationProvider
             |
-            +---- UserDetailsService
+            +---UserDetailsService
             |
-            +---- PasswordEncoder
+            +---PasswordEncoder
             |
             v
     Authenticated Authentication
 
 ------------------------------------------------------------
-- UserDetailsService
+UserDetailsService
+------------------------------------------------------------
 
-  - UserDetailsService provides user information to an AuthenticationProvider.
-
-  - Main method:
+- UserDetailsService provides user information to an AuthenticationProvider.
+- Main method:
 
     UserDetails loadUserByUsername(String username)
 
-  - Typical relationship:
+- Typical relationship:
 
     AuthenticationProvider
             |
@@ -406,103 +488,23 @@ SPRING SECURITY ARCHITECTURE
     UserDetails
 
 ------------------------------------------------------------
-- PasswordEncoder
+PasswordEncoder
+------------------------------------------------------------
 
-  - PasswordEncoder is used by the AuthenticationProvider to verify the supplied password against the stored password representation.
-
-  - Typical relationship:
+- PasswordEncoder is used by the AuthenticationProvider to verify the supplied password against the stored password representation.
+- Typical relationship:
 
     AuthenticationProvider
             |
-            +---- UserDetailsService
+            +---UserDetailsService
             |          |
             |          v
             |      UserDetails
             |
-            +---- PasswordEncoder
+            +---PasswordEncoder
                        |
                        v
                   Password verification
-
-------------------------------------------------------------
-- How Authentication Flows Through Spring Security
-
-General Spring Security Request Flow:
-
-
-HTTP Request
-    |
-    v
-Servlet Container
-    |
-    v
-DelegatingFilterProxy
-    |
-    v
-FilterChainProxy
-    |
-    |-- selects the matching SecurityFilterChain
-    |
-    v
-Security Filters
-    |
-    |-- SecurityContext handling
-    |       |
-    |       |-- SecurityContextRepository
-    |       |-- Checks if SecurityContext is available
-    |       |-- loads/restores SecurityContext if yes
-    |       |
-    |       v
-    |   SecurityContextHolder
-    |       |
-    |       v
-    |   SecurityContext
-    |       |
-    |       v
-    |   Authentication
-    |
-    |
-    |-- Authentication Filter
-    |       |
-    |       |-- authentication mechanism to extract User State
-    |       |-- creates Authentication token
-    |       |
-    |       v
-    |   AuthenticationManager
-    |       |
-    |       v
-    |   AuthenticationProvider
-    |       |
-    |       |-- authentication-specific processing
-    |       |
-    |       v
-    |   Authentication
-    |       |
-    |       v
-    |   SecurityContext
-    |
-    |
-    |-- AuthorizationFilter
-    |       |
-    |       |-- AuthorizationManager
-    |       |-- checks Authentication
-    |       |-- checks GrantedAuthority
-    |       |
-    |       +---- allows request
-    |       |
-    |       +---- denies request
-    |                   |
-    |                   v
-    |             AccessDeniedHandler
-    |
-    v
-DispatcherServlet
-    |
-    v
-Controller
-    |
-    v
-Response
 
 
 =======================================================================================================================================================================
@@ -510,11 +512,12 @@ SECURITY CONFIGURATION
 =======================================================================================================================================================================
 
 ------------------------------------------------------------
-- SecurityFilterChain
+SecurityFilterChain
+------------------------------------------------------------
 
-  - Spring Security configuration is commonly exposed as a SecurityFilterChain bean.
+- Spring Security configuration is commonly exposed as a SecurityFilterChain bean.
 
-  - Example:
+- Example:
 
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http)
@@ -530,15 +533,16 @@ SECURITY CONFIGURATION
         return http.build();
     }
 
-  - http.build() creates the configured SecurityFilterChain.
+- http.build() creates the configured SecurityFilterChain.
 
 ------------------------------------------------------------
-- HttpSecurity
+HttpSecurity
+------------------------------------------------------------
 
-  - HttpSecurity is the main API used to configure Spring Security.
-  - Security features are configured through it.
+- HttpSecurity is the main API used to configure Spring Security.
+- Security features are configured through it.
 
-  - Example:
+- Example:
 
     http
         .authorizeHttpRequests(...)
@@ -546,12 +550,13 @@ SECURITY CONFIGURATION
         .httpBasic(...);
 
 ------------------------------------------------------------
-- Request Authorization
+Request Authorization
+------------------------------------------------------------
 
-  - Request authorization is configured through authorizeHttpRequests().
-  - Request matchers determine which requests the authorization rule applies to.
+- Request authorization is configured through authorizeHttpRequests().
+- Request matchers determine which requests the authorization rule applies to.
 
-  - Example:
+- Example:
 
     http.authorizeHttpRequests(auth -> auth
         .requestMatchers("/login").permitAll()
@@ -560,9 +565,10 @@ SECURITY CONFIGURATION
     );
 
 ------------------------------------------------------------
-- Public vs Protected Endpoints
+Public vs Protected Endpoints
+------------------------------------------------------------
 
-  - permitAll():
+- permitAll():
 
     request
        |
@@ -575,23 +581,24 @@ SECURITY CONFIGURATION
        v
     Continue processing
 
-  - authenticated():
+- authenticated():
 
     request
        |
        v
     Authentication required
        |
-       +---- Authenticated ----> Continue
+       +---Authenticated ----> Continue
        |
-       +---- Not authenticated -> AuthenticationEntryPoint
+       +---Not authenticated -> AuthenticationEntryPoint
 
 ------------------------------------------------------------
-- Authentication Configuration
+Authentication Configuration
+------------------------------------------------------------
 
-  - Authentication mechanisms are configured through HttpSecurity.
+- Authentication mechanisms are configured through HttpSecurity.
 
-  - Examples:
+- Examples:
 
     http.formLogin(...); //session authentication
 
@@ -599,43 +606,45 @@ SECURITY CONFIGURATION
  
     http.oauth2ResourceServer(...); //jwt authentication
 
-  - Authentication components can also be configured through:
-    - AuthenticationProvider
-    - UserDetailsService
-    - PasswordEncoder
+- Authentication components can also be configured through:
+	- AuthenticationProvider
+	- UserDetailsService
+	- PasswordEncoder
 
 ------------------------------------------------------------
-- Multiple SecurityFilterChains
+Multiple SecurityFilterChains
+------------------------------------------------------------
 
-  - Multiple SecurityFilterChain beans can be configured when different request groups require different security configurations.
-  - FilterChainProxy selects the chain whose matcher applies to the request.
+- Multiple SecurityFilterChain beans can be configured when different request groups require different security configurations.
+- FilterChainProxy selects the chain whose matcher applies to the request.
 
     Request
        |
        v
     FilterChainProxy
        |
-       +---- Chain A matcher
+       +---Chain A matcher
        |
-       +---- Chain B matcher
+       +---Chain B matcher
        |
-       +---- Chain C matcher
+       +---Chain C matcher
        |
        v
     Matching SecurityFilterChain
 
 ------------------------------------------------------------
-- Security Configuration Ordering
+Security Configuration Ordering
+------------------------------------------------------------
 
-  - Request matcher rules are evaluated according to their configured order.
-  - More specific rules should be placed before broader rules.
+- Request matcher rules are evaluated according to their configured order.
+- More specific rules should be placed before broader rules.
 
-  - Example:
+- Example:
 
     .requestMatchers("/admin/**").hasRole("ADMIN")
     .requestMatchers("/**").authenticated()
 
-  - If the broad rule is evaluated first, it can prevent the more specific rule from being reached.
-  - With multiple SecurityFilterChains, chain ordering also determines which matching chain is selected.
+- If the broad rule is evaluated first, it can prevent the more specific rule from being reached.
+- With multiple SecurityFilterChains, chain ordering also determines which matching chain is selected.
 
 =======================================================================================================================================================================

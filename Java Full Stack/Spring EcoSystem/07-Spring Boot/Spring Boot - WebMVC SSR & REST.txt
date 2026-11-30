@@ -336,8 +336,7 @@ CORS Configuration
 Example:
 
     @Configuration
-    public class WebConfig
-            implements WebMvcConfigurer {
+    public class WebConfig implements WebMvcConfigurer {
 
         @Override
         public void addCorsMappings(

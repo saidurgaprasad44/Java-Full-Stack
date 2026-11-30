@@ -549,7 +549,7 @@ RootConfig.java
 
 WebConfig.java
     → DispatcherServlet's child WebApplicationContext
-    → Spring MVC infrastructure
+    → Spring MVC infrastructure (Spring MVC manages Controllers)
     → Controllers
     → ViewResolver
     → Interceptors
@@ -696,14 +696,14 @@ Java-based root context configuration:
 
 public class WebAppInitializer extends AbstractAnnotationConfigDispatcherServletInitializer {
 
-    // 1. Point to your root application context configuration (Services, Security, Repositories)
+    // 1. Points to root WebApplicationContext with configuration (Services, Security, Repositories)
     @Override
     protected Class<?>[] getRootConfigClasses() {
         return new Class<?>[] { RootConfig.java };
-        //return new Class<?>[] { AppConfig.java, JpaConfig.java };
+        //return new Class<?>[] { AppConfig.java, JpaConfig.java, SecurityConfig.java };
     }
 
-    // 2. Point to your Web/MVC configuration class (ViewResolvers, Controllers, Interceptors)
+    // 2. Points to child WebApplicationContext with Web/MVC configuration class (ViewResolvers, Controllers, Interceptors)
     @Override
     protected Class<?>[] getServletConfigClasses() {
         return new Class<?>[] { WebConfig.class };
@@ -753,11 +753,10 @@ Java-based configuration:
 
 @Configuration
 @EnableWebMvc
-public class WebConfig {
+public class WebConfig{
 }
 
 - `@EnableWebMvc` enables Spring MVC configuration support.
-
 - `@EnableWebMvc` / `<mvc:annotation-driven>` enables the annotation-based MVC infrastructure required for mappings and controller method processing.
 
 
@@ -779,7 +778,6 @@ COMPONENT SCAN
 XML-based configuration:
 
 - Configure in the appropriate Spring XML context.
-
 - Controllers are normally scanned in `dispatcher-servlet.xml`:
 
 <context:component-scan base-package="com.example.controller"/>
@@ -798,7 +796,7 @@ Java-based configuration:
 @Configuration
 @EnableWebMvc
 @ComponentScan("com.example.controller")
-public class WebConfig {
+public class WebConfig{
 }
 
 - Services and Repositories are commonly scanned in `RootConfig.java`:
@@ -825,7 +823,6 @@ VIEWRESOLVER CONFIGURATION
 
 - A ViewResolver maps a logical view name returned by a controller to an actual View.
 - In SSR applications, the View is commonly a JSP.
-
 - Configure the ViewResolver in the DispatcherServlet's child context.
 
 
@@ -855,8 +852,7 @@ Java-based configuration:
 @Bean
 public InternalResourceViewResolver viewResolver() {
 
-    InternalResourceViewResolver resolver =
-            new InternalResourceViewResolver();
+    InternalResourceViewResolver resolver = new InternalResourceViewResolver();
 
     resolver.setPrefix("/WEB-INF/views/");
     resolver.setSuffix(".jsp");
@@ -910,8 +906,7 @@ Java-based configuration:
 
 - Configure in `WebAppInitializer.java`.
 
-public class WebAppInitializer
-        extends AbstractAnnotationConfigDispatcherServletInitializer {
+public class WebAppInitializer extends AbstractAnnotationConfigDispatcherServletInitializer {
 
     @Override
     protected Filter[] getServletFilters() {
@@ -946,16 +941,17 @@ INTERCEPTOR CONFIGURATION
 
 Java-based configuration:
 
+- Implement WebMvcConfigurer for Customizing CORS, Interceptors, or Jackson formatting.
+
+
 @Configuration
 @EnableWebMvc
 public class WebConfig implements WebMvcConfigurer {
 
     @Override
-    public void addInterceptors(
-            InterceptorRegistry registry) {
+    public void addInterceptors(InterceptorRegistry registry) {
 
-        registry.addInterceptor(
-                new LoggingInterceptor());
+        registry.addInterceptor(new LoggingInterceptor());
     }
 }
 

@@ -18,19 +18,30 @@ SPRING REST ARCHITECTURE
 - REST-specific behavior mainly comes from:
   - REST controller annotations
   - HTTP message conversion
-  - HTTP response handling
-  - exception handling
   - validation
+  - exception handling
+  - HTTP response handling
   - REST API design
 
 
-Typical Flow:
+=======================================================================================================================================================================
+Spring REST Request Flow
+=======================================================================================================================================================================
 
+Example request:
 
-- A REST request generally follows this sequence:
+    POST /users
+    Content-Type: application/json
 
-    Client
-         |HTTP Request
+    {
+        "name": "Sai",
+        "age": 28
+    }
+
+- The request processing can be represented as:
+
+    HTTP Request
+         |
          v
     Servlet Container
          |
@@ -44,42 +55,19 @@ Typical Flow:
     HandlerAdapter
          |
          v
-    Rest Controller Method 
+    Controller Method
          |
          v
     Service
          |
          v
-    Repository
+    Controller Return Value
          |
          v
-    Database
-
-- The response travels back in the opposite direction:
-
-    Database
-       |
-       v
-    Repository
-       |
-       v
-    Service
-       |
-       v
-    REST Controller
-       |
-       v
-    Return Value
-       |
-       v
     HttpMessageConverter
-       |
-       | HTTP Response (JSON/XML)
-       v
-    Client
-
-
-- REST controllers expose resources through HTTP endpoints.
+         |
+         v
+    HTTP Response
 
 =======================================================================================================================================================================
 DispatcherServlet
@@ -93,7 +81,40 @@ DispatcherServlet
   - invoking the handler
   - processing the return value
   - producing the HTTP response
+
 - DispatcherServlet does not contain application-specific business logic.
+
+=======================================================================================================================================================================
+HandlerMapping
+=======================================================================================================================================================================
+
+- HandlerMapping determines which handler should process the incoming request.
+- It considers mapping information such as:
+  - URL
+  - HTTP method
+  - request parameters
+  - headers
+  - other mapping conditions
+
+Example:
+
+    POST /users
+
+may map to:
+
+    UserController.createUser(...)
+
+=======================================================================================================================================================================
+HandlerAdapter
+=======================================================================================================================================================================
+
+- HandlerAdapter invokes the handler selected by HandlerMapping.
+- Spring identifies the matching handler method and resolves its parameters before invoking it.
+- For a method such as:
+
+    public User createUser(@RequestBody User user)
+
+- The request body must be converted into User before the method can execute.
 
 =======================================================================================================================================================================
 REST Controller
@@ -123,60 +144,9 @@ Example:
     }
 
 - The returned List<User> is treated as response data.
-- It is not interpreted as a view name.
-
-------------------------------------------------------------
-@Controller + @ResponseBody
-------------------------------------------------------------
-
-- REST behavior can also be created using @Controller with @ResponseBody.
-
-Example:
-
-    @Controller
-    public class UserController {
-
-        @GetMapping("/users")
-        @ResponseBody
-        public List<User> getUsers() {
-            return userService.findAll();
-        }
-    }
-
 - @ResponseBody can be applied to individual methods.
 - It can also be applied at class level.
-
-    @Controller
-    @ResponseBody
-    public class UserController {
-    }
-
 - @RestController is therefore the convenient form for controllers whose methods are intended to return response bodies.
-
-------------------------------------------------------------
-Controller Method Execution
-------------------------------------------------------------
-
-- A controller method becomes a request handler through request mapping metadata.
-- Spring identifies the matching handler method and resolves its parameters before invoking it.
-- The controller method can receive values from different parts of the HTTP request.
-
-Example:
-
-    @GetMapping("/users/{id}")
-    public User getUser(@PathVariable Long id) {
-        return userService.findById(id);
-    }
-
-Request:
-
-    GET /users/10
-
-Spring resolves:
-
-    id = 10L
-
-and invokes the method with that value.
 
 ------------------------------------------------------------
 Request Mapping Annotations
@@ -216,12 +186,12 @@ Example:
   - request content type
   - accepted response type
 
-=======================================================================================================================================================================
+========================================================================================================================
 Request Data Binding
-=======================================================================================================================================================================
+========================================================================================================================
 
 - Request data binding means making HTTP request data available as Java method parameters or Java objects.
-- Spring resolves controller method arguments from the appropriate part of the request.
+- Spring resolves controller method arguments from the appropriate parts of the request.
 
 ------------------------------------------------------------
 @PathVariable
@@ -308,8 +278,7 @@ Example:
 Example:
 
     @GetMapping("/users")
-    public List<User> getUsers(
-            @RequestHeader("Authorization") String authorization) {
+    public List<User> getUsers(@RequestHeader("Authorization") String authorization) {
 
         return userService.findAll();
     }
@@ -352,7 +321,7 @@ Controller:
         return userService.create(user);
     }
 
-- Spring uses an HttpMessageConverter to convert the request body into the required Java type.
+- Spring uses an HttpMessageConverter to convert the request body into the required Java Object.
 - @RequestBody itself does not parse JSON.
 
 Conceptually:
@@ -426,31 +395,10 @@ Request Data → Java Object
         |
         +--> Parameters     → @ModelAttribute
 
-=======================================================================================================================================================================
+
+========================================================================================================================
 Response Handling
-=======================================================================================================================================================================
-
-------------------------------------------------------------
-@ResponseBody
-------------------------------------------------------------
-
-- @ResponseBody tells Spring that a controller method's return value represents HTTP response data.
-- The return value is not interpreted as a view name.
-- The response data is processed through the message-conversion mechanism when applicable.
-
-Example:
-
-    @Controller
-    public class UserController {
-
-        @GetMapping("/users/1")
-        @ResponseBody
-        public User getUser() {
-            return new User(1L, "Sai");
-        }
-    }
-
-- The User object becomes the response body representation, such as JSON.
+========================================================================================================================
 
 ------------------------------------------------------------
 Return Value → HTTP Response Body
@@ -530,7 +478,7 @@ Example:
     );
 
 - ResponseEntity is useful when the endpoint needs explicit HTTP response control.
-- It is not necessary when Spring's default status, headers, and body handling are sufficient.
+- It is not necessary when Spring's default status like HTTP 200 OK, headers, and body handling are sufficient.
 
 ------------------------------------------------------------
 HTTP Status Codes
@@ -609,20 +557,23 @@ Example:
 
 - A response body may contain:
   - a single object
+  - a page
   - a collection
   - a DTO
   - an error representation
   - no content
 
-=======================================================================================================================================================================
+
+========================================================================================================================
 Message Converters
-=======================================================================================================================================================================
+========================================================================================================================
 
 - HttpMessageConverter is Spring MVC's mechanism for converting HTTP message bodies between external representations and Java objects.
 - It is primarily involved with:
   - @RequestBody
   - @ResponseBody
   - @RestController response handling
+
 - It removes the need for controller code to manually parse or construct common message formats.
 
 Two directions:
@@ -636,6 +587,7 @@ Two directions:
     Java Object
 
 
+
     Java Object
            |
            v
@@ -644,103 +596,10 @@ Two directions:
            v
     HTTP Response Body
 
-------------------------------------------------------------
-HttpMessageConverter
-------------------------------------------------------------
-
-- HttpMessageConverter<T> defines how a Java type can be read from or written to an HTTP message body.
-- Spring provides converters for common representations such as:
-  - JSON
-  - XML
-  - plain text
-  - byte arrays
-  - form data
-- The converter selected depends on factors such as:
-  - Java target/return type
-  - request Content-Type
-  - response media type
-  - configured converters
-
-------------------------------------------------------------
-Jackson Integration
-------------------------------------------------------------
 
 - Jackson is a commonly used Java library for JSON processing.
-- Serialization means:
-
-    Java Object → JSON
-
-- Deserialization means:
-
-    JSON → Java Object
-
 - Spring integrates Jackson through a Jackson-based HttpMessageConverter.
 - Therefore, controller code normally works with Java objects while Spring handles JSON conversion.
-
-Example:
-
-    @PostMapping("/users")
-    public User create(@RequestBody User user) {
-        return userService.create(user);
-    }
-
-Request:
-
-    {
-        "name": "Sai",
-        "age": 28
-    }
-
-- Spring can use Jackson through the message-conversion infrastructure to create the User object.
-
-------------------------------------------------------------
-Content-Type
-------------------------------------------------------------
-
-- Content-Type identifies the media type of the message body.
-
-Example:
-
-    Content-Type: application/json
-
-- For a request, it tells the server how the request body is represented.
-- For a response, it tells the client how the response body is represented.
-
-Example:
-
-    POST /users
-    Content-Type: application/json
-
-    {
-        "name": "Sai"
-    }
-
-- Spring uses the request Content-Type when selecting a suitable message converter for reading the body.
-
-------------------------------------------------------------
-Accept
-------------------------------------------------------------
-
-- Accept indicates which response media types the client can accept.
-
-Example:
-
-    GET /users/10
-    Accept: application/json
-
-- Spring uses the Accept header as one input when determining the response representation.
-
-Possible response:
-
-    Content-Type: application/json
-
-Important distinction:
-
-    Content-Type
-        = Media type of the body being sent
-
-    Accept
-        = Media type the client wants in the response
 
 ------------------------------------------------------------
 Content Negotiation
@@ -768,142 +627,6 @@ Example:
 
 - Message converters provide the mechanism for converting the selected representation to and from Java objects.
 
-=======================================================================================================================================================================
-Spring REST Request Flow
-=======================================================================================================================================================================
-
-Example request:
-
-    POST /users
-    Content-Type: application/json
-
-    {
-        "name": "Sai",
-        "age": 28
-    }
-
-The request processing can be represented as:
-
-    HTTP Request
-         |
-         v
-    Servlet Container
-         |
-         v
-    DispatcherServlet
-         |
-         v
-    HandlerMapping
-         |
-         v
-    HandlerAdapter
-         |
-         v
-    Controller Method
-         |
-         v
-    Service
-         |
-         v
-    Controller Return Value
-         |
-         v
-    HttpMessageConverter
-         |
-         v
-    HTTP Response
-
-------------------------------------------------------------
-HandlerMapping
-------------------------------------------------------------
-
-- HandlerMapping determines which handler should process the incoming request.
-- It considers mapping information such as:
-  - URL
-  - HTTP method
-  - request parameters
-  - headers
-  - other mapping conditions
-
-Example:
-
-    POST /users
-
-may map to:
-
-    UserController.createUser(...)
-
-------------------------------------------------------------
-HandlerAdapter
-------------------------------------------------------------
-
-- HandlerAdapter invokes the handler selected by HandlerMapping.
-- It also participates in preparing the arguments required by the controller method.
-- For a method such as:
-
-    public User createUser(@RequestBody User user)
-
-the request body must be converted into User before the method can execute.
-
-------------------------------------------------------------
-Controller
-------------------------------------------------------------
-
-- The controller handles the web/API request.
-- It normally delegates business operations to the service layer.
-
-Example:
-
-    @PostMapping("/users")
-    public User createUser(@RequestBody User user) {
-        return userService.create(user);
-    }
-
-- The controller receives a Java object.
-- The service performs the application operation.
-- The controller returns the result.
-
-------------------------------------------------------------
-Request Body Processing
-------------------------------------------------------------
-
-For:
-
-    @RequestBody User user
-
-the relevant processing is conceptually:
-
-    JSON Request Body
-          |
-          v
-    HttpMessageConverter
-          |
-          v
-    User object
-          |
-          v
-    Controller Method
-
-- This conversion happens before the controller method executes.
-
-------------------------------------------------------------
-Response Processing
-------------------------------------------------------------
-
-After the controller returns:
-
-    User object
-          |
-          v
-    HttpMessageConverter
-          |
-          v
-    JSON
-          |
-          v
-    HTTP Response Body
-
-- The response Content-Type identifies the representation sent to the client.
 
 =======================================================================================================================================================================
 Exception Handling
@@ -927,8 +650,7 @@ Example:
         }
 
         @ExceptionHandler(UserNotFoundException.class)
-        public ResponseEntity<String> handleUserNotFound(
-                UserNotFoundException ex) {
+        public ResponseEntity<String> handleUserNotFound(UserNotFoundException ex) {
 
             return ResponseEntity
                     .status(HttpStatus.NOT_FOUND)
@@ -937,28 +659,6 @@ Example:
     }
 
 - The handler is used when the matching exception occurs during request processing for that controller.
-
-------------------------------------------------------------
-@ControllerAdvice
-------------------------------------------------------------
-
-- @ControllerAdvice allows exception-handling methods to be shared across multiple controllers.
-- It is useful for centralized exception handling.
-
-Example:
-
-    @ControllerAdvice
-    public class GlobalExceptionHandler {
-
-        @ExceptionHandler(UserNotFoundException.class)
-        public ResponseEntity<String> handleUserNotFound(
-                UserNotFoundException ex) {
-
-            return ResponseEntity
-                    .status(HttpStatus.NOT_FOUND)
-                    .body(ex.getMessage());
-        }
-    }
 
 ------------------------------------------------------------
 @RestControllerAdvice
@@ -973,8 +673,7 @@ Example:
     public class GlobalExceptionHandler {
 
         @ExceptionHandler(UserNotFoundException.class)
-        public ResponseEntity<ErrorResponse> handleUserNotFound(
-                UserNotFoundException ex) {
+        public ResponseEntity<ErrorResponse> handleUserNotFound(UserNotFoundException ex) {
 
             ErrorResponse error =
                     new ErrorResponse(
@@ -1002,18 +701,26 @@ Global Exception Handling
                                     v
                               Error Response
 
-- This avoids duplicating the same exception-handling methods across controllers.
+- This avoids duplicating the same exception-handling methods across controllers/services.
 - Controller-specific @ExceptionHandler methods can still be used when behavior is specific to one controller.
+
+Note:
+
+- You do not have to declare throws Unchecked Exceptions in your service or controller method signatures; Spring automatically lets them bubble up to your @RestControllerAdvice
+- Java still forces you to add throws MyException to your method signatures or wrap them in a high-level exception.
+- Service methods should not catch and swallow the exceptions, as they can not bubble up to the global exception handler.
+
 
 ------------------------------------------------------------
 Error Response Body
 ------------------------------------------------------------
 
 - REST APIs should generally return a structured error representation.
+- We can use custom error DTOs to define the error response bodies
 
 Example:
 
-    public class ErrorResponse {
+    public class ErrorResponse { //Custom Error DTO
 
         private String code;
         private String message;
@@ -1075,10 +782,11 @@ REST Validation
 - Common constraints include:
   - @NotNull
   - @NotBlank
-  - @Size
-  - @Min
-  - @Max
+  - @Size()
+  - @Min()
+  - @Max()
   - @Email
+
 - Constraints are commonly placed on request DTOs.
 
 Example:
@@ -1106,8 +814,7 @@ Example:
 Example:
 
     @PostMapping("/users")
-    public User create(
-            @Valid @RequestBody CreateUserRequest request) {
+    public User create(@Valid @RequestBody CreateUserRequest request) {
 
         return userService.create(request);
     }
@@ -1136,12 +843,21 @@ Request:
 Example:
 
     @RestController
-    @Validated
+    @Validated          // Required so @Min / @Max work on @RequestParam
     public class UserController {
+
+        @GetMapping
+        public Page<UserResponse> findAll(
+                @RequestParam(defaultValue = "0") @Min(value = 0, message = "Page index must not be negative") int page,
+                @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size){
+
+            ...
+        }
     }
 
 - @Valid is commonly used for validating an object such as an @RequestBody.
-- @Validated provides additional Spring validation capabilities, particularly validation groups.
+- @Validated provides Spring validation capabilities, particularly validation groups.
+	
 
 ------------------------------------------------------------
 Validation Errors
@@ -1187,8 +903,7 @@ Example:
     public class GlobalExceptionHandler {
 
         @ExceptionHandler(MethodArgumentNotValidException.class)
-        public ResponseEntity<Map<String, String>> handleValidation(
-                MethodArgumentNotValidException ex) {
+        public ResponseEntity<Map<String, String>> handleValidation(MethodArgumentNotValidException ex) {
 
             Map<String, String> errors = new HashMap<>();
 
@@ -1220,17 +935,31 @@ Possible response:
 
 
 =======================================================================================================================================================================
-FILTERS
+FILTERS & INTERCEPTORS
 =======================================================================================================================================================================
 
-[Placeholder - To be added — Servlet Filter concepts and configuration]
+- Filters belong to the Servlet container (Tomcat/Jetty) and run before Spring's DispatcherServlet
+- Interceptors belong to Spring MVC and run inside the DispatcherServlet right before/after your @Controller.
 
 
-=======================================================================================================================================================================
-INTERCEPTORS
-=======================================================================================================================================================================
+------------------------------------------------------------
+Request Execution Flow:
+------------------------------------------------------------
 
-[Placeholder - To be added — Spring MVC Interceptor concepts and configuration]
+Client Request
+Filter
+
+DispatcherServlet
+Interceptor (preHandle)
+@Controller
+Interceptor (postHandle)
+View/JSON Rendering
+Interceptor (afterCompletion)
+
+Filter
+Client Response
+
+
 
 
 =======================================================================================================================================================================

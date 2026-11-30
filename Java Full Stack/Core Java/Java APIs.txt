@@ -102,12 +102,12 @@ orElse() & thisObj.orElseGet():
 
 orElse(other):
 
-String name = optionalName.orElse(getDefaultName());  // provides String not Optional<String>
+String name = optionalName.orElse(otherName);  // provides String not Optional<String>
 
 
 orElseGet(supplier):
 
-String name = optionalName.orElseGet(() -> getDefaultName());  //Supplier overloading
+String name = optionalName.orElseGet(() -> getOtherName());  //Supplier overloading
 
 
 - Here, the method executes only when Optional is empty:
@@ -121,7 +121,8 @@ String name = optionalName.orElseGet(() -> getDefaultName());  //Supplier overlo
 orElseThrow():
 ------------------------------------------------------------
 
-- Useful when absence represents an error:
+- Useful when absence represents an error
+- It will unwrap the Optional object and returns the normal (Ex: User) object directly
 
 User user = userRepository.findById(id)
     .orElseThrow(() ->
