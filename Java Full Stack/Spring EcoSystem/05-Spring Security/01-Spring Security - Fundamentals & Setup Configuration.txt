@@ -421,6 +421,17 @@ SecurityContextHolder
             .getAuthentication();
 
 - The current thread can therefore access the Authentication established for that request.
+- This is achieved using ThreadLocal strategy by default
+-  Web servers reuse threads in a pool to save memory. So, once the request finishes and goes back through the Spring Security filter chain, Spring automatically calls SecurityContextHolder.clearContext() to wipe the threads SecurityContext so the next user  does not accidentally inherit the previous user's session.  
+- SecurityContextHolder Strategies:
+
+
+Strategy			How It Stores Data							Best Used For
+--------------------------------------------------------------------------------------------------------------------------------------
+MODE_THREADLOCAL (Default)	Isolated to the single thread handling the request.			Standard web applications (Spring MVC / Tomcat).
+MODE_INHERITABLETHREADLOCAL	Copies the SecurityContext from a parent thread to			Applications that manually spawn child threads (new Thread()) and 						any new child threads it spawns.					need them to inherit the user's identity.
+MODE_GLOBAL			Shares a single SecurityContext across the entire JVM (all threads).	Standalone desktop apps or single-user background clients (never use this for web 													servers).
+
 
 ------------------------------------------------------------
 AuthenticationManager
@@ -520,14 +531,13 @@ SecurityFilterChain
 - Example:
 
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http)
-            throws Exception {
+    SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
 
         http
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/login").permitAll()
-                .requestMatchers("/admin/**").hasRole("ADMIN")
-                .anyRequest().authenticated()
+                .requestMatchers("/admin/**").hasRole("ADMIN")		//for authorization filter
+                .anyRequest().authenticated()				//for authentication filter
             );
 
         return http.build();
@@ -573,6 +583,9 @@ Public vs Protected Endpoints
     request
        |
        v
+    Authentication
+       |
+       v
     Authorization
        |
        v
@@ -580,6 +593,7 @@ Public vs Protected Endpoints
        |
        v
     Continue processing
+
 
 - authenticated():
 
@@ -612,6 +626,20 @@ Authentication Configuration
 	- PasswordEncoder
 
 ------------------------------------------------------------
+Security Configuration Ordering
+------------------------------------------------------------
+
+- Request matcher rules are evaluated according to their configured order.
+- More specific rules should be placed before broader rules.
+
+- Example:
+
+    .requestMatchers("/admin/**").hasRole("ADMIN")
+    .requestMatchers("/**").authenticated()
+
+- If the broader rule is evaluated first, it can prevent the more specific rule from being reached.
+
+------------------------------------------------------------
 Multiple SecurityFilterChains
 ------------------------------------------------------------
 
@@ -632,19 +660,6 @@ Multiple SecurityFilterChains
        v
     Matching SecurityFilterChain
 
-------------------------------------------------------------
-Security Configuration Ordering
-------------------------------------------------------------
-
-- Request matcher rules are evaluated according to their configured order.
-- More specific rules should be placed before broader rules.
-
-- Example:
-
-    .requestMatchers("/admin/**").hasRole("ADMIN")
-    .requestMatchers("/**").authenticated()
-
-- If the broad rule is evaluated first, it can prevent the more specific rule from being reached.
 - With multiple SecurityFilterChains, chain ordering also determines which matching chain is selected.
 
 =======================================================================================================================================================================

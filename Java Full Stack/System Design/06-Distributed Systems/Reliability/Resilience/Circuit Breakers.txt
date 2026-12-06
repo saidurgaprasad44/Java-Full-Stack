@@ -1,0 +1,29 @@
+===============================================================================================================================================================================
+Circuit Breaker:
+===============================================================================================================================================================================
+
+- The circuit breaker pattern monitors calls to a dependency and stops sending requests when failures cross a threshold, preventing cascading failures and giving the unhealthy service time to recover
+- Works like an electrical circuit breaker that trips to stop overload.
+- Reactive fail-fast protection: Stops wasting threads on doomed calls and avoids hammering a struggling service (thundering herd)
+
+------------------------------------------------------------
+States
+------------------------------------------------------------
+
+Closed: 
+
+- Requests flow normally while errors and timeouts are tracked.
+
+
+Open: 
+
+- Failures exceed the threshold; requests fail immediately without calling the unhealthy dependency.
+
+
+Half-Open: 
+
+- Lets a limited number of test requests through to check if the dependency has recovered.
+
+===============================================================================================================================================================================
+End
+===============================================================================================================================================================================

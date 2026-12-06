@@ -22,15 +22,87 @@ atomic variables
 
 
 
+Thread fundamentals:
+Topic			Subtopics
+------------------------------------------------------------------
+Thread fundamentals	Process vs thread, concurrency vs parallelism, why multithreading is needed
+Thread and Runnable	Creating, starting, and executing threads; start() vs run()
+Callable and Future	Returning results from tasks and handling exceptions
+Thread lifecycle	New, Runnable, Blocked, Waiting, Timed Waiting, Terminated
+Thread interruption	interrupt(), isInterrupted(), InterruptedException, cooperative cancellation
 
 
+Concurrency problems and thread safety:
+Topic			Subtopics
+------------------------------------------------------------------
+Shared state		Local variables, instance variables, static variables, object sharing
+Race conditions		How concurrent execution causes unpredictable results
+Critical sections	Identifying code that accesses shared mutable state
+Thread safety		What makes an object thread-safe; statelessness and immutability
+Synchronization		Why concurrent access needs coordination
+synchronized		Intrinsic locks, mutual exclusion, visibility, reentrancy
+volatile		Visibility, ordering guarantees, and why it doesn't make compound operations atomic
+Java Memory Model (JMM)	Visibility, atomicity, ordering, happens-before relationship, safe publication
 
+
+Advanced synchronization mechanisms:
+Topic				Subtopics
+------------------------------------------------------------------
+wait(), notify(), notifyAll()	Inter-thread communication and monitor coordination
+Explicit locks			Lock, ReentrantLock, tryLock(), fairness, lock release
+Conditions			Condition, await(), signal(), signalAll()
+Atomic variables		AtomicInteger, AtomicLong, AtomicReference, CAS
+Deadlocks			Conditions, prevention, detection, and troubleshooting
+Other concurrency problems	Starvation, livelock, contention
+
+
+Thread pools and task management:
+Topic			Subtopics
+------------------------------------------------------------------
+Executor framework	Executor, ExecutorService, ScheduledExecutorService
+Thread pools		Core pool size, maximum pool size, queue capacity, worker threads
+Task rejection		Rejection policies and handling overload
+Future			Result retrieval, cancellation, timeout, exception handling
+Executor lifecycle	shutdown(), shutdownNow(), awaitTermination()
+Fork/Join framework	Work stealing, ForkJoinPool, parallel task execution
+
+
+Asynchronous programming:
+Topic				Subtopics
+------------------------------------------------------------------
+CompletableFuture fundamentals	supplyAsync(), runAsync(), execution
+Composition			thenApply(), thenAccept(), thenRun()
+Combining tasks			thenCompose(), thenCombine(), allOf(), anyOf()
+Error handling			exceptionally(), handle(), whenComplete()
+Execution control		Default vs custom executors, blocking operations, timeouts
+
+
+Concurrent utilities and collections:
+Topic			Subtopics
+------------------------------------------------------------------
+ConcurrentHashMap	Internal behavior, concurrent reads/writes, atomic operations
+BlockingQueue		Producer-consumer pattern
+CopyOnWriteArrayList	Read-heavy workloads and copy-on-write behavior
+Concurrent collections	ConcurrentLinkedQueue, concurrent sets, etc.
+Synchronizers		CountDownLatch, CyclicBarrier, Semaphore, Phaser
+
+
+Advanced Java concurrency and production concepts:
+Topic				Subtopics
+------------------------------------------------------------------
+ThreadLocal			Thread-specific values, thread pool reuse, cleanup
+Thread safety patterns		Immutability, confinement, safe publication
+Virtual threads (Java 21)	Platform vs virtual threads, scalability, pinning, appropriate use cases
+Parallel streams		Parallel execution, ForkJoinPool, common pool considerations
+Thread debugging		Thread dumps, deadlock detection, blocked threads, pool exhaustion
+Production concurrency		Request processing, database connection pools, external API calls, resource limits
 
 ===============================================================================================================================================================================
 Thread fundamentals
 ===============================================================================================================================================================================
 
-Topic			What you should understand
+Topic			Subtopics
+------------------------------------------------------------------
 Thread fundamentals	Process vs thread, concurrency vs parallelism, why multithreading is needed
 Thread and Runnable	Creating, starting, and executing threads; start() vs run()
 Callable and Future	Returning results from tasks and handling exceptions
@@ -139,11 +211,11 @@ Execution flow:
 
         Main Thread
              |
-             |start()
-             |---------New Thread
-             |             |
-             |             |
-             V             V
+             |Thread.start()
+             |---------------New Thread
+             |                 |
+             |                 |
+             V                 V
 
 
 - start() does not directly execute your task on the main thread. It starts a separate thread.
@@ -333,6 +405,11 @@ cancel(true)		Attempts cancellation and may interrupt the executing thread
 cancel(false)		Attempts cancellation without interrupting the executing thread
 
 
+Note:
+
+- Don't assume that Future automatically makes the entire HTTP request asynchronous. 
+- If a Spring MVC controller calls get() and waits, its Tomcat request thread remains occupied.
+
 ------------------------------------------------------------
 submit() vs execute()
 ------------------------------------------------------------
@@ -372,34 +449,96 @@ try {
 
 
 
-Note:
-
-- Don't assume that Future automatically makes the entire HTTP request asynchronous. 
-- If a Spring MVC controller calls get() and waits, its Tomcat request thread remains occupied.
-
-
 ========================================================================================================================
 Thread lifecycle
 ========================================================================================================================
 
+- When you create a thread manually in Java (new Thread()), it moves through six distinct states defined in the Thread.State enum: 
+	- NEW
+	- RUNNABLE
+	- BLOCKED
+	- WAITING
+	- TIMED_WAITING
+	- TERMINATED
+
+------------------------------------------------------------
+NEW
+------------------------------------------------------------
+
+- When you have created the thread object (Thread t = new Thread(task);), but you have not called t.start() yet.
+- It is just an ordinary Java object in memory; no OS thread has been allocated yet.
+
+------------------------------------------------------------
+RUNNABLE
+------------------------------------------------------------
+
+- When you call t.start().
+- The thread is either actively executing on a CPU core or sitting in the OS thread scheduler's ready queue waiting for CPU time.
+- Java treats both "ready to run" and "actively running" as RUNNABLE.
+
+------------------------------------------------------------
+BLOCKED
+------------------------------------------------------------
+
+- When the thread tries to enter a synchronized block or method, but another thread currently holds that object's monitor lock.
+- The thread pauses until the other thread exits the synchronized block and releases the lock.
+
+------------------------------------------------------------
+WAITING
+------------------------------------------------------------
+
+- When the thread pauses indefinitely until another thread explicitly wakes it up.
+- Calling object.wait(), otherThread.join(), or LockSupport.park() without a timeout.
+- Another thread calls object.notify(), object.notifyAll(), or the joined thread finishes executing.
+
+------------------------------------------------------------
+TIMED_WAITING
+------------------------------------------------------------
+
+- When the thread pauses for a specific amount of time.
+- Calling Thread.sleep(millis), object.wait(timeout), or otherThread.join(millis).
+
+------------------------------------------------------------
+TERMINATED
+------------------------------------------------------------
+
+- When the run() method finishes normally or exits abruptly due to an uncaught exception.
+- The thread is dead and cannot be restarted. Calling t.start() a second time throws an IllegalThreadStateException.
+
+========================================================================================================================
+Thread interruption
+========================================================================================================================
+
+interrupt(), isInterrupted(), InterruptedException, cooperative cancellation
 
 
 
+Thread worker = new Thread(() -> {
+    // Keep running until interrupted
+    while (!Thread.currentThread().isInterrupted()) {
+        try {
+            // Perform work or blocking operations
+            Thread.sleep(1000);
+        } catch (InterruptedException e) {
+            // sleep() clears the interrupt flag, so restore it and exit
+            Thread.currentThread().interrupt();
+            break;
+        }
+    }
+    // Perform cleanup here before exiting
+});
 
-
-
-
-
-
-
-
+worker.start();
+// Later, signal the thread to stop:
+worker.interrupt();
 
 
 ===============================================================================================================================================================================
 Phase 2 — Concurrency problems and thread safety
 ===============================================================================================================================================================================
 
-Topic			What you should understand
+Topic			Subtopics
+------------------------------------------------------------------
 Shared state		Local variables, instance variables, static variables, object sharing
 Race conditions		How concurrent execution causes unpredictable results
 Critical sections	Identifying code that accesses shared mutable state
@@ -412,27 +551,49 @@ Java Memory Model (JMM)	Visibility, atomicity, ordering, happens-before relation
 
 Problems with Multithreads:
 
-- Race-conditions
-- Lost Updates
+- Race-conditions & Lost Updates
+- Visibility issues
 - Dead Locks
 
 
 Race-condition causes:
 
 - mutable
-- shared
+- stateful (shared)
 - visibility
 - non-atomic modifying operations
 
+------------------------------------------------------------
 Solutions:
+------------------------------------------------------------
 
+- When multiple threads in your thread pool access the same shared variable, two classic problems happen: 
+
+Race Conditions: Two threads modifying data at the same time
+Visibility Issues: A thread reading stale cached data instead of the latest value. 
+
+- Java uses synchronized and volatile to solve these
+
+
+------------------------------------------------------------
+synchronized:
+------------------------------------------------------------
+
+- It guarantees both mutual exclusion (one thread at a time by locking) and memory visibility
+
+------------------------------------------------------------
+volatile:
+------------------------------------------------------------
+
+- volatile only guarantees memory visibility across threads without locking.
 
 
 ===============================================================================================================================================================================
 Phase 3 — Advanced synchronization mechanisms
 ===============================================================================================================================================================================
 
-Topic				What you should understand
+Topic				Subtopics
+------------------------------------------------------------------
 wait(), notify(), notifyAll()	Inter-thread communication and monitor coordination
 Explicit locks			Lock, ReentrantLock, tryLock(), fairness, lock release
 Conditions			Condition, await(), signal(), signalAll()
@@ -445,7 +606,8 @@ Other concurrency problems	Starvation, livelock, contention
 Phase 4 — Thread pools and task management
 ===============================================================================================================================================================================
 
-Topic			What you should understand
+Topic			Subtopics
+------------------------------------------------------------------
 Executor framework	Executor, ExecutorService, ScheduledExecutorService
 Thread pools		Core pool size, maximum pool size, queue capacity, worker threads
 Task rejection		Rejection policies and handling overload
@@ -454,11 +616,92 @@ Executor lifecycle	shutdown(), shutdownNow(), awaitTermination()
 Fork/Join framework	Work stealing, ForkJoinPool, parallel task execution
 
 
+========================================================================================================================
+Executor framework:
+========================================================================================================================
+
+- The Executor Framework is a high-level API designed to separate task submission from thread management, eliminating the need to manually create, start, and destroy Thread objects.
+- In traditional Java, doing new Thread(runnable).start() for every task is expensive and dangerous—if 10,000 requests arrive at once.
+- your application will spawn 10,000 OS threads and crash with an OutOfMemoryError
+- The Executor Framework solves this with thread pools by decoupling what code needs to run from how and when it runs.
+
+------------------------------------------------------------
+Core Components:
+------------------------------------------------------------
+
+Executor (Base Interface): 
+
+- Has a single method, execute(Runnable command), which runs a task asynchronously without returning a result.
+
+Example:
+
+Executor e = (task) -> {
+	Thread t = new Thread(task);
+	t.start();
+};
+Runnable task = () -> {
+	try {
+		Thread.sleep(3000);
+		System.out.println(Thread.currentThread().getName() + " started");
+	} catch (InterruptedException e1) {
+		// TODO Auto-generated catch block
+		e1.printStackTrace();
+	}
+};
+e.execute(task);
+
+
+
+
+ExecutorService (Main Interface): 
+
+- Extends Executor to add lifecycle management (shutting down the pool) and the ability to track task progress and return results.
+
+
+
+ScheduledExecutorService (Sub-interface): 
+
+- Extends ExecutorService to run tasks after a delay or periodically (like a background cron job).
+
+
+
+ThreadPoolExecutor (Core Implementation): 
+
+- Implements ExecutorService; The actual engine behind most thread pools. It manages a queue of waiting tasks and a pool of reusable worker threads.
+
+
+
+Executors (Factory Utility Class): 
+
+- Provides convenient static helper methods to create pre-configured thread pools in one line of code.
+
+
+
+
+Factory Method				How It Works					Best Used For
+----------------------------------------------------------------------------------------------------------------------------------------------------
+newFixedThreadPool(n)			Keeps a fixed number (n) of threads alive. 	Predictable workloads where you want to cap CPU/memory usage.
+					Extra tasks wait in an unbounded queue.
+
+newCachedThreadPool()			Creates new threads as needed and reuses	Short-lived, lightweight asynchronous tasks with bursty traffic.
+					idle ones (terminates threads idle for 60s).
+
+newSingleThreadExecutor()		Uses a single worker thread to execute tasks 	Tasks that must run one at a time without race conditions.
+					sequentially in exact queue order.
+
+newScheduledThreadPool(n)		Runs tasks after a given delay or at fixed 	Periodic cleanup jobs, heartbeats, or polling.
+					intervals.
+
+newVirtualThreadPerTaskExecutor() 	Spawns a lightweight virtual thread for 	High-throughput I/O workloads (database calls, REST API requests).
+					every task without pooling.
+
+
 ===============================================================================================================================================================================
 Phase 5 — Asynchronous programming
 ===============================================================================================================================================================================
 
-Topic				What you should understand
+Topic				Subtopics
+------------------------------------------------------------------
 CompletableFuture fundamentals	supplyAsync(), runAsync(), execution
 Composition			thenApply(), thenAccept(), thenRun()
 Combining tasks			thenCompose(), thenCombine(), allOf(), anyOf()
@@ -480,7 +723,8 @@ Avoid blocking while waiting for each result.
 Phase 6 — Concurrent utilities and collections
 ===============================================================================================================================================================================
 
-Topic			What you should understand
+Topic			Subtopics
+------------------------------------------------------------------
 ConcurrentHashMap	Internal behavior, concurrent reads/writes, atomic operations
 BlockingQueue		Producer-consumer pattern
 CopyOnWriteArrayList	Read-heavy workloads and copy-on-write behavior
@@ -491,7 +735,8 @@ Synchronizers		CountDownLatch, CyclicBarrier, Semaphore, Phaser
 Phase 7 — Advanced Java concurrency and production concepts
 ===============================================================================================================================================================================
 
-Topic				What you should understand
+Topic				Subtopics
+------------------------------------------------------------------
 ThreadLocal			Thread-specific values, thread pool reuse, cleanup
 Thread safety patterns		Immutability, confinement, safe publication
 Virtual threads (Java 21)	Platform vs virtual threads, scalability, pinning, appropriate use cases

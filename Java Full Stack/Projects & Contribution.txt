@@ -1,0 +1,267 @@
+
+projects - introduction, architecture, request flow
+technical decisions
+individual contribution
+production issues & challenges
+architecture
+deployment & production support
+achievements
+
+=======================================================================================================================================================================
+Projects:
+=======================================================================================================================================================================
+
+
+
+
+------------------------------------------------------------
+Project & domain introduction:
+------------------------------------------------------------
+
+- I have been working on enterprise business applications in the CPG domain, where the applications handle different business workflows and integrate with multiple downstream enterprise systems.
+- My primary focus is Java backend development using Java 8, 11 and 17, Spring Boot, Spring MVC, Spring REST and Spring Data JPA.
+- The backend handles business logic, validations, database operations and REST API integrations.
+- We work with relational databases such as Oracle and PostgreSQL for managing business data.
+- For application security, we use centralized authentication through Okta, where the business applications act as OAuth2 resource servers and validate JWT access tokens before allowing access to protected APIs.
+- For service-to-service communication, the architecture supports synchronous REST communication using service discovery and HTTP clients. We also use event-driven communication for scenarios where asynchronous processing is appropriate.
+- My responsibilities include developing backend features, implementing REST APIs, integrating with downstream systems, handling database operations, debugging application issues and improving existing business functionality.
+
+------------------------------------------------------------
+domain and business introduction:
+------------------------------------------------------------
+
+- At a high level, our CPG platform manages upstream supply chain compliance—things like supplier onboarding, raw material specifications, facility audits, and quality checks. While I can't share client-specific rules, I can walk you through how we modeled these as independent Spring Boot microservices, secured external supplier vs. internal user access with Okta, and used Kafka to propagate quality or audit status changes across services.
+
+
+CPG Domain Area			Generic Microservice Responsibility					How Your Tech Stack Fits
+------------------------------------------------------------------------------------------------------------------------------------------------------
+Supplier & Material Master	Stores supplier profiles, material specs, and approval statuses.	Oracle / PostgreSQL for relational integrity (BOMs, supplier hierarchies); 														Redis for caching frequently read material/supplier lookups.
+
+Audit & CAPA Workflows		Manages audit checklists, scoring, and corrective action lifecycles.	Spring Boot state-machine/workflow APIs; Okta OAuth2/JWT to separate 															internal auditors from external supplier portal users.
+
+Quality & Batch Events		Processes lab results, triggers batch holds, 				Kafka to publish events like MaterialBatchFailed or 								and notifies downstream systems.					SupplierAuditExpired so procurement and manufacturing react asynchronously.
+
+------------------------------------------------------------
+Project Microservices Architecture:
+------------------------------------------------------------
+
+
+=========================================================
+External Systems / Business Consumers
+Other enterprise applications and users
+=========================================================
+			|
+			V
+=========================================================
+API Gateway / Entry Point
+Request routing and centralized access
+=========================================================
+			|
+			V
+=========================================================
+REST API layer
+Spring MVC / REST Controllers
+
+Business logic layer
+Services · Validations · Business rules · Transaction management
+
+Data access layer
+Spring Data JPA · Hibernate · JDBC
+=========================================================
+			|
+			V
+=========================================================
+Oracle / PostgreSQL Database
+Tables · Relationships · SQL · Transactions
+=========================================================
+
+
+
+Shared communication and infrastructure:
+
+Security
+Okta · SAML · OAuth 2.0
+
+OpenFeign / RestTemplate
+Synchronous communication
+
+Redis
+Caching
+
+
+------------------------------------------------------------
+Explain the request flow:
+------------------------------------------------------------
+
+1. The external system sends an HTTP request to a REST endpoint.
+2. The request passes through the application's authentication and authorization mechanisms.
+3. The Spring REST controller receives the request.
+4. The controller validates the request and delegates to the service layer.
+5. The service layer executes business logic.
+6. The repository layer uses Spring Data JPA/Hibernate or JDBC to interact with Oracle.
+7. The database returns the requested data.
+8. The service layer transforms the result into the required response DTO.
+9. The controller returns an appropriate HTTP response.
+
+=======================================================================================================================================================================
+Technical decisions
+=======================================================================================================================================================================
+
+Technical decision	What you should explain
+
+Spring Boot		Simplified configuration, auto-configuration, embedded server support
+REST APIs		Loose coupling and standard HTTP communication
+JPA/Hibernate		Object-relational mapping and reduced boilerplate
+JDBC			Direct SQL control for complex or performance-sensitive operations
+Oracle			Relational data consistency, transactions and enterprise data management
+DTOs			Separation of API contracts from persistence entities
+Transactions		Maintaining data consistency across multiple database operations
+Connection pooling	Reusing database connections instead of creating them per request
+Authentication		Securely verifying identities and controlling access
+Logging			Troubleshooting and diagnosing production problems
+
+=======================================================================================================================================================================
+How to explain your individual contribution
+=======================================================================================================================================================================
+
+- My primary contribution has been in backend development.
+- I have worked on implementing business features and change requests using Java and Spring-based technologies.
+- My development responsibilities include:
+
+1. Implementing REST APIs using Spring MVC and Spring Boot.
+2. Writing service-layer business logic and validations.
+3. Implementing database operations using Spring Data JPA, Hibernate and JDBC.
+4. Developing entity relationships and repository queries.
+5. Integrating backend functionality with other enterprise systems through REST APIs.
+6. Implementing authentication and authorization-related changes using Spring Security and centralized identity integration.
+7. Handling exception management, request validation and response transformation.
+8. Debugging existing application functionality and resolving defects.
+
+=======================================================================================================================================================================
+Production issues and challenges
+=======================================================================================================================================================================
+------------------------------------------------------------
+Scenario 1: Production performance issue
+------------------------------------------------------------
+
+Problem: An API was taking longer than expected to respond.
+
+- One common type of performance challenge in enterprise applications is an API becoming slower as the underlying data volume increases.
+- My approach is to first identify whether the bottleneck is in the application layer or database layer.
+- I would check the API response time, inspect application logs and identify the SQL queries executed during the request.
+- For Hibernate-related issues, I specifically look for unnecessary database calls, N+1 query problems and inefficient entity fetching.
+- For example, if an API retrieves a list of parent entities and then loads associated entities individually, it can generate many additional database queries.
+- We can optimize this using appropriate fetch strategies, DTO projections or batch fetching, depending on the requirement.
+- I would then validate the query execution plan and compare response times after the change.
+
+------------------------------------------------------------
+Scenario 2: Inter-service communication failure
+------------------------------------------------------------
+
+- In microservices, one service depends on another service for certain business operations.
+- For example, Quality Service may call Product Service to validate product information.
+- If Product Service becomes unavailable, we should avoid allowing the calling service to wait indefinitely.
+- We configure connection and read timeouts and use appropriate exception handling.
+- For temporary failures, controlled retries may help.
+- We can also implement a circuit breaker using Resilience4j. When repeated failures cross a configured threshold, the circuit opens and temporarily prevents further calls.
+- Once the downstream service becomes healthy again, the circuit can move to the half-open state and allow trial requests.
+- The important thing is to prevent a failure in one service from unnecessarily affecting the entire application.
+
+
+------------------------------------------------------------
+Scenario 3: Database connection pool exhaustion
+------------------------------------------------------------
+
+- Connection pool exhaustion occurs when all available database connections are occupied and new requests cannot acquire a connection.
+- For example, if the maximum HikariCP pool size is 20 and all 20 connections are being used, additional database requests need to wait.
+- I would first inspect the active, idle and pending connection metrics.
+- Then I would investigate whether connections are occupied by long-running queries, long-running transactions or excessive database operations.
+- I would also inspect the SQL execution time and transaction boundaries.
+- Increasing the pool size is not always the right solution because the database itself has a limited capacity. We should first identify the underlying reason for connection usage.
+
+------------------------------------------------------------
+Scenario 4: Authentication / integration issue
+------------------------------------------------------------
+
+Problem: An application needs to authenticate users through a centralized identity provider.
+
+How to explain it:
+- The application previously relied on an existing authentication mechanism.
+- During the identity-provider migration, authentication configuration needed to be updated.
+- The application had to correctly process the identity information received from the new authentication mechanism.
+- You worked on integration/configuration changes and validated the authentication flow.
+- You investigated failures involving identity propagation and application authentication.
+
+------------------------------------------------------------
+Scenario 5: SSL/TLS certificate issue
+------------------------------------------------------------
+
+Problem: An application cannot establish a secure connection with an external system because of certificate or trust configuration issues.
+
+Investigation:
+1. Check application logs for SSLHandshakeException.
+2. Verify certificate expiration.
+3. Check whether the certificate chain is trusted.
+4. Verify the application's Java truststore.
+5. Check the relevant .jks configuration.
+6. Validate the certificate renewal and deployment.
+7. Test the secure connection after the change.
+
+------------------------------------------------------------
+Scenario 6: Production data inconsistency
+------------------------------------------------------------
+
+You can explain the general troubleshooting approach:
+- Identify the affected records and business transactions.
+- Trace the data flow between the application and downstream systems.
+- Compare application logs with the corresponding database records.
+- Check whether the issue originated in business logic, SQL operations or integration payload transformations.
+- Identify the root cause.
+- Apply the corrective fix and validate affected records.
+
+=======================================================================================================================================================================
+Internal Spring Boot Service architecture
+=======================================================================================================================================================================
+
+- At the application level, we follow a layered architecture using Spring Boot.
+- The controller layer exposes REST APIs and handles incoming requests and validations.
+- The service layer contains the actual business logic and coordinates operations. This is also where we manage transaction boundaries and invoke other services when required.
+- The repository layer handles database interactions using Spring Data JPA and Hibernate. For complex queries or performance-sensitive operations, we can use custom JPQL or native SQL queries.
+- At the broader architecture level, business capabilities can be separated into independently deployable services.
+- We use service discovery to avoid hardcoding service instance addresses.
+
+
+
+=======================================================================================================================================================================
+achievements
+=======================================================================================================================================================================
+
+------------------------------------------------------------
+35% reduction in recurring production tickets.
+------------------------------------------------------------
+
+- I focused on identifying recurring issues and their underlying causes rather than repeatedly applying temporary fixes. This involved investigating application behavior, reviewing database operations, identifying structural data inconsistencies and implementing corrective changes. These improvements contributed to reducing recurring production tickets.
+
+------------------------------------------------------------
+Successful delivery of multiple feature enhancements.
+------------------------------------------------------------
+
+- I have worked on multiple change requests and backend feature enhancements, starting from understanding business requirements to implementing service-layer logic, REST API changes, database modifications. I focus on delivering changes without affecting existing functionality.
+
+------------------------------------------------------------
+Application stability
+------------------------------------------------------------
+
+- I contributed to application stability by ensuring that backend changes were properly validated before release, handling defects, investigating integration failures and resolving data-related issues. This helped the team maintain the availability and reliability of the enterprise applications.
+
+
+=======================================================================================================================================================================
+Deployment and production support
+=======================================================================================================================================================================
+
+
+
+
+
+
+

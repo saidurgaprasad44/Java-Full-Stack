@@ -1,0 +1,56 @@
+===============================================================================================================================================================================
+CAP Theorem:
+===============================================================================================================================================================================
+
+- The CAP theorem (also called Brewer's theorem) states that a distributed data store can guarantee at most two of three properties—Consistency, Availability, and Partition Tolerance—simultaneously. 
+- In practice, because network failures happen in distributed systems, architects must choose between consistency and availability when a network partition occurs
+
+
+------------------------------------------------------------
+The Three Properties:
+------------------------------------------------------------
+
+Consistency (C): 
+
+- Every read receives the most recent write or an error. 
+- All nodes reflect the same data at the same time.
+
+
+Availability (A): 
+
+- Every request to a non-failing node receives a non-error response, without guaranteeing it contains the most recent data.
+
+
+Partition Tolerance (P): 
+
+- The system continues operating even when network failures drop or delay messages between nodes.
+
+
+------------------------------------------------------------
+Trade-Off Combinations
+------------------------------------------------------------
+
+CP (Consistency + Partition Tolerance): 
+
+- Rejects or delays requests during a partition to prevent stale or conflicting reads. 
+
+Examples: MongoDB (default/configured), HBase, Google Spanner
+
+
+
+AP (Availability + Partition Tolerance):
+
+-  Stays responsive during a partition, accepting reads/writes that may return stale data until replicas sync. 
+
+Examples: Apache Cassandra, Amazon DynamoDB
+
+
+
+CA (Consistency + Availability): 
+
+- Possible only when there are no network partitions, such as on a single node
+- Distributed networks cannot avoid partitions
+
+===============================================================================================================================================================================
+End
+===============================================================================================================================================================================

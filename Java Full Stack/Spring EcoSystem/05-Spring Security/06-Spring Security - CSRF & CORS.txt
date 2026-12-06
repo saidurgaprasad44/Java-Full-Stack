@@ -10,13 +10,13 @@ CSRF in Spring Security
 - The most common example is session-based authentication using JSESSIONID.
 - Since the browser automatically sends the session cookie, an attacker can potentially cause the browser to send an authenticated request to the application.
 - Spring Security therefore requires a valid CSRF token for state-changing requests when CSRF protection is enabled.
-
 - Spring Security enables CSRF protection by default for typical web applications.
 - CSRF protection primarily applies to requests such as:
   - POST
   - PUT
   - PATCH
   - DELETE
+
 - Safe methods such as GET, HEAD, OPTIONS, and TRACE are generally not subject to CSRF token validation.
 
 CSRF Request Flow

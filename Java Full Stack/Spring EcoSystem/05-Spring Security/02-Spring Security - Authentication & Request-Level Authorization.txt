@@ -49,8 +49,7 @@ USER AUTHENTICATION
   - Example:
 
     @Bean
-    UserDetailsService userDetailsService(
-            PasswordEncoder passwordEncoder) {
+    UserDetailsService userDetailsService(PasswordEncoder passwordEncoder) {
 
         UserDetails user =
             User.withUsername("john")

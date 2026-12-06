@@ -1,0 +1,6 @@
+===============================================================================================================================================================================
+Bulkhead:
+===============================================================================================================================================================================
+
+- The bulkhead pattern isolates resources (like threads, connections, or instances) so a failure in one part of a system cannot exhaust shared resources and take down the rest
+- Named after watertight compartments in a ship's hull, bulkheads contain damage to one section so the whole vessel does not sink

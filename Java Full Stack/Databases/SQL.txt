@@ -291,6 +291,10 @@ EXISTS & NOT EXISTS:
 Correlated Subquery:
 ------------------------------------------------------------
 
+Example 1: Find the employees with highest salary from each department
+
+Query:
+
 SELECT e.*
 FROM employee e
 WHERE e.salary = (
@@ -298,6 +302,21 @@ WHERE e.salary = (
     FROM employee e2
     WHERE e2.department_id = e.department_id
 );
+
+
+
+Example 2: Find the second highest salary from each department
+ 
+Query:
+
+SELECT e1.department_id, max(e1.salary) AS second_highest_salary
+FROM employee e1
+WHERE e1.salary < (
+	SELECT MAX(e2.salary)
+	FROM employee e2
+	WHERE e1.department_id = e2.department_id
+)
+GROUP BY e1.department_id
 
 
 ===================================================================================================================================================================
@@ -322,7 +341,7 @@ GROUP BY
 - A GROUP BY clause collapses rows with matching values into summary rows (groups) so you can run aggregate calculations on each group
 
 
-Example: Count employees per department
+Example 1: Count employees per department
 
 Query:
 
@@ -350,6 +369,29 @@ department_id | emp_id  name    salary  manager_id
 30            | 5       Sarah   50000   1            <--- Group 30
 --------------------------------------------------
 NULL          | 7       Sai     60000   4            <--- Group NULL
+
+
+
+Example 2: Find the highest salary from each department
+
+Query:
+
+SELECT max(salary) AS highest_salary, department_id
+FROM employee
+GROUP BY department_id;
+
+
+
+Example 3: Find the second highest salary of all employees:
+
+Query:
+
+SELECT DISTINCT salary AS second_highest_salary
+FROM employee
+ORDER BY salary DESC
+OFFSET 1
+LIMIT 1;
+
 
 
 - Cannot SELECT columns outside GROUP BY, as DB cannot decide which row value from that group to SELECT
