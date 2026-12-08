@@ -30,18 +30,18 @@ Source Code (.java) ----[Compiler (javac)]---> Bytecode (.class) ----[JVM (Inter
 
 1. The Source Code is initially compiled by javac (the Front-end Compiler) into Bytecode 						-------	(Write Once)
 
-	This Bytecode is platform independent. The JVM is platform-specific, there is a JVM for windows, a JVM for Linux, MacOS etc
+	- This Bytecode is platform independent. The JVM is platform-specific, there is a JVM for windows, a JVM for Linux, MacOS etc
 
 2. Now any JVM can translate this universal Bytecode into its specific OS instructions (Machine/Native Code) 				-------	(Run Anywhere)
 
-	The JVM loads the Bytecode and uses two helpers to execute it:
+	- The JVM loads the Bytecode and uses two helpers to execute it
+	- Interpreter: 
+		- Immediately starts reading the bytecode line-by-line and telling the CPU what to do (Slow).
+		- It does not save the translated instructions, meaning if a loop runs 1,000 times, the interpreter translates the same bytecode 1,000 times.
 
-	Interpreter: 
-	- Immediately starts reading the bytecode line-by-line and telling the CPU what to do (Slow).
-
-	JIT Compiler: 	
-	- Unlike javac which compiles code before you run it, the JIT compiler compiles code while the program is running (In-Time).
-	- It watches for "hot" parts of your code (like a loop running 1,000 times) and compiles that specific section into Native Machine Code (Fast).
+	- JIT Compiler: 	
+		- Unlike javac which compiles code before you run it, the JIT compiler compiles code while the program is running (In-Time).
+		- It watches for "hot" parts of your code (like a loop running 1,000 times) and compiles that specific section into Native Machine Code (Fast).
 
 ===============================================================================================================================================================================
 Features:

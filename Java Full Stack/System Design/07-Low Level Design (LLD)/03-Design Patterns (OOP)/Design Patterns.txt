@@ -13,7 +13,7 @@ Singleton:***
 
 - Ensures a class has only one instance and provides a shared access point to it.
 
-
+//Eager Loading
 public class AppConfig {
 
     private static final AppConfig INSTANCE = new AppConfig();
@@ -26,12 +26,57 @@ public class AppConfig {
 }
 
 
+//Lazy loading
+public final class AppConfig {
+    // Private constructor prevents instantiation from other classes
+    private AppConfig() {}
+
+    // Inner static class is not loaded until getInstance() is called
+    private static class AppConfigHelper {
+        private static final AppConfig INSTANCE = new AppConfig();
+    }
+
+    public static AppConfig getInstance() {
+        return AppConfigHelper.INSTANCE;
+    }
+}
+
+
+//double check
+public final class AppConfig {
+    private static volatile AppConfig instance;
+
+    private AppConfig() {}
+
+    public static AppConfig getInstance() {
+        if (instance == null) { // First check (no locking)
+            synchronized (AppConfig.class) {
+                if (instance == null) { // Second check (with lock)
+                    instance = new AppConfig();
+                }
+            }
+        }
+        return instance;
+    }
+}
+
+
 Client Code:
 
 AppConfig a1 = AppConfig.getInstance();
 AppConfig a2 = AppConfig.getInstance();
 			
 System.out.println(a1==a2); //true
+
+
+//Enum singleton
+public enum AppConfig {
+    INSTANCE;
+
+    public void doSomething() {
+        // Business logic here
+    }
+}
 
 
 ============================================================

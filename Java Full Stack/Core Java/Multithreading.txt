@@ -453,6 +453,7 @@ try {
 Thread lifecycle
 ========================================================================================================================
 
+
 - When you create a thread manually in Java (new Thread()), it moves through six distinct states defined in the Thread.State enum: 
 	- NEW
 	- RUNNABLE
@@ -505,6 +506,12 @@ TERMINATED
 - When the run() method finishes normally or exits abruptly due to an uncaught exception.
 - The thread is dead and cannot be restarted. Calling t.start() a second time throws an IllegalThreadStateException.
 
+
+
+
+CPU cache visibility
+flushing to main memory
+
 ========================================================================================================================
 Thread interruption
 ========================================================================================================================
@@ -549,11 +556,57 @@ volatile		Visibility, ordering guarantees, and why it doesn't make compound oper
 Java Memory Model (JMM)	Visibility, atomicity, ordering, happens-before relationship, safe publication
 
 
+------------------------------------------------------------
+Thread.sleep()
+------------------------------------------------------------
+
+- This tells the currently executing thread to pause execution for approximately given milli seconds.
+- It does not guarantee that execution resumes at exactly specified milli seconds. The scheduler determines when it runs again.
+- It does not release any locks the thread owns.
+
+Example:
+
+synchronized (account) {
+    Thread.sleep(3000);
+}
+
+- Even while sleeping, the thread continues to own account's intrinsic lock.
+
+------------------------------------------------------------
+object.wait()
+------------------------------------------------------------
+
+- It tells the current thread "I will wait until another thread signals me that I may continue."
+- wait() releases the object's intrinsic lock while waiting.
+
+------------------------------------------------------------
+otherObject.join()
+------------------------------------------------------------
+
+- join() means the current thread waits until the specified thread completes.
+- join() does not pause the target thread. It pauses the thread that calls join().
+
+------------------------------------------------------------
+LockSupport.park()
+------------------------------------------------------------
+
+- This is a lower-level thread parking mechanism provided by Java.
+- It means, "Pause this thread until it is permitted to continue".
+
+
+
+
+
 Problems with Multithreads:
 
 - Race-conditions & Lost Updates
-- Visibility issues
+- Visibility
+- instruction reordering
+- happens-before relationships
 - Dead Locks
+- Starvation
+- livelock
+- contention
 
 
 Race-condition causes:

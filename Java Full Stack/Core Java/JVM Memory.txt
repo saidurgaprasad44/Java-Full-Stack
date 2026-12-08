@@ -1,0 +1,271 @@
+===============================================================================================================================================================================
+JVM Memory Structure
+===============================================================================================================================================================================
+
+
+Source Code (.java) ----[Compiler (javac)]---> Bytecode (.class) ----[JVM (Interpreter + JIT Compiler)]---> Machine Code (0s & 1s)
+
+
+- After taking the .class bytecode files, the JVM processes and runs the code through a three-stage pipeline: 
+
+	- Loading the classes
+	- Organizing them into runtime memory, and 
+	- Executing the instructions via its Execution Engine.
+
+========================================================================================================================
+Class Loader Subsystem (preparing the code)
+========================================================================================================================
+
+- Before any instruction runs, the JVM must bring the .class bytecode files from hard drive into RAM. 
+- It does this in three sub-steps:
+	
+
+------------------------------------------------------------
+Loading
+------------------------------------------------------------
+
+- The Class Loader reads the binary .class file and creates a java.lang.Class mirror object on the Heap to represent it.
+
+
+------------------------------------------------------------
+Linking
+------------------------------------------------------------
+
+Verification: 
+- The Bytecode Verifier checks the file to ensure the code is safe, valid, and won't crash the JVM or violate memory access rules.
+
+Preparation: 
+- The JVM allocates memory(heap) for all static variables and sets them to their default values (e.g., 0 for int, null for objects).
+
+Resolution: 
+- Symbolic references (like the text name "Calculator") are replaced with direct memory addresses.
+
+
+------------------------------------------------------------
+Initialization
+------------------------------------------------------------
+
+- The JVM runs any static initializer blocks and assigns your actual starting values to static variables.
+
+
+========================================================================================================================
+Runtime Data Areas (organizing Memory)
+========================================================================================================================
+
+- Once the code is loaded, the JVM places everything into the memory regions
+
+
+==========================================================================================
+Shared Memory (Across All Threads):
+==========================================================================================
+
+- Because every thread can access these areas, this is where you have to worry about thread safety and synchronization.
+
+
+------------------------------------------------------------
+The Heap
+------------------------------------------------------------
+
+- Memory where all objects (created with new) and arrays live
+- When the class is loaded, all static fields whether they are primitives like int or object references are allocated inside java.lang.Class mirror object on the Heap.
+- If a static reference points to an object created with new, that object also lives on the Heap
+- The objects in heap are created either by a method stack frame or by Class object when the class loads.
+
+
+------------------------------------------------------------
+Metaspace / Method Area (formerly PermGen)
+------------------------------------------------------------
+
+- This stores class-level metadata such as:
+	- class structures
+	- method bytecode
+	- static variables
+	- the Runtime Constant Pool
+
+- It lives in native OS memory rather than inside the main JVM heap.
+
+
+------------------------------------------------------------
+Code Cache
+------------------------------------------------------------
+
+- Stores frequently executed bytecode that the Just-In-Time (JIT) compiler has translated into raw CPU machine instructions.
+
+
+==========================================================================================
+Per-Thread Memory (Private to Each Thread)
+==========================================================================================
+
+- Every time Java starts a new thread, the JVM carves out a private workspace for it. Other threads cannot touch this memory.
+
+
+------------------------------------------------------------
+JVM Stack frames
+------------------------------------------------------------
+
+- Tracks method calls for that specific thread. 
+- Every time a method is called, a new block called a Stack Frame is pushed onto the stack. 
+- The frame holds:
+	- Local primitive variables (int, boolean, double).
+	- References (memory pointers) to objects sitting in the Heap.
+
+- When a method finishes, its frame is immediately popped off and destroyed. 
+- If methods call each other too deeply (like infinite recursion), this fills up and throws a StackOverflowError.
+
+
+------------------------------------------------------------
+PC Register
+------------------------------------------------------------
+
+- Program Counter Register is a tiny pointer that keeps track of the exact bytecode instruction the thread is currently executing
+
+
+------------------------------------------------------------
+Native Method Stack 
+------------------------------------------------------------
+
+- Works just like the JVM Stack, except it tracks calls made to non-Java code (like C/C++ libraries via JNI).
+
+
+========================================================================================================================
+The Execution Engine (Running the Instructions)
+========================================================================================================================
+
+- Now the Execution Engine reads the bytecode pointed to by the PC Register and turns it into actions on your CPU:
+
+------------------------------------------------------------
+Step-by-Step Interpretation
+------------------------------------------------------------
+
+- The Interpreter fetches the first bytecode instruction in main(), translates it into native CPU instructions, and runs it.
+- The PC Register updates to the next bytecode instruction, and the cycle repeats.
+- When a method like c1.add(2, 3) is called, a new Stack Frame is pushed onto the Stack, and the PC Register jumps to the bytecode inside add().
+
+------------------------------------------------------------
+Profiling & JIT Compilation
+------------------------------------------------------------
+
+- Behind the scenes, a Profiler counts how many times each method or loop executes.
+- Once a method crosses a threshold (becoming a "hot spot"), the JIT (Just-In-Time) Compiler compiles that entire method's bytecode into highly optimized native machine code and saves it in the Code Cache.
+- Next time that method runs, the JVM skips the interpreter and routes execution straight to the native machine code in the Code Cache.
+
+------------------------------------------------------------
+Native Method Interface (JNI)
+------------------------------------------------------------
+
+- If your Java code needs to interact directly with the operating system (like reading a file or opening a network socket), the JVM uses JNI to call pre-compiled C/C++ native libraries.
+
+------------------------------------------------------------
+Garbage Collection (GC)
+------------------------------------------------------------
+
+- As methods finish and their Stack Frames are popped off, objects in the Heap that no longer have references pointing to them are automatically cleaned up by the Garbage Collector to free up memory.
+
+
+
+========================================================================================================================
+Debugging Memory Issues:
+========================================================================================================================
+
+Profiling tools like Eclipse MAT or Java Flight Recorder help:
+- read heap dumps
+- tune GC pause times for high-frequency trading or massive microservices, and 
+- inspect bytecode
+
+
+
+
+
+
+
+
+
+
+===============================================================================================================================================================================
+Garbage Collection
+===============================================================================================================================================================================
+
+- GC focuses almost exclusively on the Heap, because that is where objects live and die dynamically
+- Stack memory is automatically freed the exact microsecond a method finishes executing, without needing the Garbage Collector.
+
+========================================================================================================================
+Tracing GC
+========================================================================================================================
+
+- Java does not use reference counting for garbage collection; instead, it uses tracing garbage collection (reachability analysis)
+- Tracing GC naturally catches circular references.
+
+
+
+
+- GC Roots
+- Reachability
+
+========================================================================================================================
+The Mark-Sweep-Compact algorithm
+========================================================================================================================
+
+
+
+========================================================================================================================
+Generational GC
+========================================================================================================================
+
+- To make cleanup fast, the JVM actually divides the Heap into smaller sections specifically designed for GC:
+
+------------------------------------------------------------
+Heap Generations:
+------------------------------------------------------------
+
+- Young Generation
+	- Eden
+	- Survivor (S0, S1)
+
+- Old Generation (Tenured)
+
+------------------------------------------------------------
+How objects move from Eden -> Survivor (S0/S1) -> Old Generation
+------------------------------------------------------------
+
+
+========================================================================================================================
+Collectors
+========================================================================================================================
+
+------------------------------------------------------------
+G1GC (default)
+------------------------------------------------------------
+
+
+------------------------------------------------------------
+ZGC 
+------------------------------------------------------------
+
+
+------------------------------------------------------------
+Shenandoah
+------------------------------------------------------------
+
+
+
+===============================================================================================================================================================================
+Java Memory Model / JMM
+===============================================================================================================================================================================
+
+========================================================================================================================
+The 3 core concurrency problems: Visibility, Atomicity, and Instruction Reordering.
+========================================================================================================================
+
+========================================================================================================================
+Hardware reality vs. JMM abstraction (CPU registers/L1 caches vs. Main Memory).
+========================================================================================================================
+
+========================================================================================================================
+Happens-Before guarantees
+========================================================================================================================
+
+========================================================================================================================
+How volatile, synchronized, final, and java.util.concurrent.atomic (like AtomicInteger) enforce JMM rules.
+========================================================================================================================
+
+
