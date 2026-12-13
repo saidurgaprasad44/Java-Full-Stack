@@ -1508,6 +1508,10 @@ Output:
 - Prefer Integer.compare() over subtraction (this.id - other.id), which can overflow.
 
 
+Note: 
+
+- Integer, Double, Float, Boolean have .compare() static method whereas, String has .compareTo() instance method to compare two objects
+
 ========================================================================================================================
 Comparator:
 ========================================================================================================================
@@ -1518,8 +1522,17 @@ Comparator:
 - Or use default methods from Comparator
 
 
+Examples:
+
+
+Comparator<Employee> bySalary = (e1, e2) -> Double.compare(e1.getSalary(), e2.getSalary());
+employees.sort(bySalary); //Ascending order
+
+employees.sort(bySalary.reversed()); //Descending order
+
 ------------------------------------------------------------
 Important Comparator methods:
+------------------------------------------------------------
 
 1. Key Extractors (Building the First Comparator): These static methods are your starting points. They tell Java which field to look at to start sorting.
 	Comparator.comparing()		: Sorts by an Object field (like String, LocalDate, or a custom class).
@@ -1543,20 +1556,7 @@ Important Comparator methods:
 	Comparator.nullsLast()	: Places all null values at the very end of the sorted list.
 
 
-
 Examples:
-
-
-Ascending salary:
-
-Comparator<Employee> bySalary = (e1, e2) -> Double.compare(e1.getSalary(), e2.getSalary());
-employees.sort(bySalary);
-
-
-Descending salary:
-
-employees.sort(bySalary.reversed());
-
 
 Multiple comparators without modifying Employee:
 
@@ -1587,9 +1587,6 @@ TreeSet					Comparable or Comparator
 TreeMap					Comparable or Comparator
 PriorityQueue				Comparable or Comparator
 Stream.sorted()				Comparable or Comparator
-
-
-
 
 
 

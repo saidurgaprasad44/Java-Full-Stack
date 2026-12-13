@@ -12,11 +12,15 @@ Source Code (.java) ----[Compiler (javac)]---> Bytecode (.class) ----[JVM (Inter
 	- Organizing them into runtime memory, and 
 	- Executing the instructions via its Execution Engine.
 
+
+
+
+
 ========================================================================================================================
 Class Loader Subsystem (preparing the code)
 ========================================================================================================================
 
-- Before any instruction runs, the JVM must bring the .class bytecode files from hard drive into RAM. 
+- Before any instruction runs, when the JVM starts up, it must bring the .class bytecode files from hard drive into RAM. 
 - It does this in three sub-steps:
 	
 
@@ -24,7 +28,8 @@ Class Loader Subsystem (preparing the code)
 Loading
 ------------------------------------------------------------
 
-- The Class Loader reads the binary .class file and creates a java.lang.Class mirror object on the Heap to represent it.
+- The Class Loader subsystem loads core Java classes (like java.lang.Object and String) and your main class into Metaspace.
+- It reads the binary .class files and creates a java.lang.Class mirror objects on the Heap to represent them.
 
 
 ------------------------------------------------------------
@@ -48,11 +53,14 @@ Initialization
 - The JVM runs any static initializer blocks and assigns your actual starting values to static variables.
 
 
+
+
+
 ========================================================================================================================
 Runtime Data Areas (organizing Memory)
 ========================================================================================================================
 
-- Once the code is loaded, the JVM places everything into the memory regions
+- The JVM places everything into the memory regions
 
 
 ==========================================================================================
@@ -79,7 +87,6 @@ Metaspace / Method Area (formerly PermGen)
 - This stores class-level metadata such as:
 	- class structures
 	- method bytecode
-	- static variables
 	- the Runtime Constant Pool
 
 - It lives in native OS memory rather than inside the main JVM heap.
@@ -127,6 +134,9 @@ Native Method Stack
 - Works just like the JVM Stack, except it tracks calls made to non-Java code (like C/C++ libraries via JNI).
 
 
+
+
+
 ========================================================================================================================
 The Execution Engine (Running the Instructions)
 ========================================================================================================================
@@ -163,6 +173,8 @@ Garbage Collection (GC)
 
 
 
+
+
 ========================================================================================================================
 Debugging Memory Issues:
 ========================================================================================================================
@@ -176,11 +188,6 @@ Profiling tools like Eclipse MAT or Java Flight Recorder help:
 
 
 
-
-
-
-
-
 ===============================================================================================================================================================================
 Garbage Collection
 ===============================================================================================================================================================================
@@ -188,44 +195,145 @@ Garbage Collection
 - GC focuses almost exclusively on the Heap, because that is where objects live and die dynamically
 - Stack memory is automatically freed the exact microsecond a method finishes executing, without needing the Garbage Collector.
 
+
 ========================================================================================================================
 Tracing GC
 ========================================================================================================================
 
 - Java does not use reference counting for garbage collection; instead, it uses tracing garbage collection (reachability analysis)
-- Tracing GC naturally catches circular references.
+- A tracing garbage collector doesn't simply look for objects that have no variables pointing to them.
+- Instead, it determines which objects are reachable by starting from a set of known starting points called GC Roots.
 
 
+------------------------------------------------------------
+GC Roots
+------------------------------------------------------------
+
+- GC Roots are starting points from which the garbage collector determines object reachability
+
+GC Root				Explanation
+--------------------------------------------------
+Local variables			References in active method stack frames
+Active thread objects		Threads currently executing
+Static references		References held by static fields
+JNI references			References held through native code
+JVM internal references		Certain JVM-managed objects and structures
 
 
-- GC Roots
-- Reachability
+Example:
 
-========================================================================================================================
-The Mark-Sweep-Compact algorithm
-========================================================================================================================
+Employee emp1 = new Employee(); // local variable GC root
+Department dept = new Department(); // local variable GC root
+emp1.department = dept;
 
+
+- Assume all three local variables are currently accessible from an executing method.
+- Now let's introduce another object
+
+
+Employee emp2 = new Employee(); // local variable GC root
+emp2.department = new Department(); // no local reference variable for Department
+
+
+- Now if emp3 (GC Root) becomes unreachable (emp2 = null;), its associated Department will also become unreachable
+- Even if two objects reference each other (Circular referencing), they can still be garbage collected if neither is reachable from any GC Root.
+
+
+------------------------------------------------------------
+How does tracing GC work?
+------------------------------------------------------------
+
+- At a conceptual level, tracing GC follows this process:
+
+
+Step 1: Identify GC Roots
+Find the starting references.
+            |
+            V
+Step 2: Trace object references
+Follow references from roots to other objects.
+            |
+            V
+Step 3: Mark reachable objects
+These objects are considered live.
+            |
+            V
+Step 4: Reclaim unreachable objects
+Memory occupied by garbage can be reclaimed.
 
 
 ========================================================================================================================
 Generational GC
 ========================================================================================================================
 
-- To make cleanup fast, the JVM actually divides the Heap into smaller sections specifically designed for GC:
+- Imagine a Spring Boot application handling thousands of requests where each request creates several temporary objects:
+	- Request DTOs
+	- Response DTOs
+	- Temporary collections
+	- JSON serialization objects
+	- Temporary service-layer objects
+
+- However, some objects survive for a long time:
+	- Application configuration
+	- Caches
+	- Shared application data
+	- Long-lived session-related objects
+
+- The JVM can exploit this observation, called the generational hypothesis: Most objects die young. Objects that survive longer are more likely to continue living.
+- This leads to dividing the heap into generations
+
 
 ------------------------------------------------------------
 Heap Generations:
 ------------------------------------------------------------
 
-- Young Generation
-	- Eden
-	- Survivor (S0, S1)
+Young Generation: 
 
-- Old Generation (Tenured)
+Eden: 
+
+- This is where most newly created objects are initially allocated.
+- As the application creates more objects, Eden gradually fills up.
+- The JVM can trigger a Young GC (Minor GC) when Eden runs out of available space.
+
+Survivor Spaces (S0, S1): 
+
+- These spaces temporarily hold objects that survive Young GC.
+
+
+
+Old Generation (Tenured): 
+
+- Objects that survive multiple Young GC cycles may eventually be promoted to Old Generation.
+
+
+
+Note:
+
+- Young GC happens relatively frequently while old Generation collection is generally less frequent.
+- Collecting short-lived objects is usually cheaper than collecting the entire heap.
+
 
 ------------------------------------------------------------
 How objects move from Eden -> Survivor (S0/S1) -> Old Generation
 ------------------------------------------------------------
+
+- When Young GC occurs:
+	- The collector identifies live objects.
+	- Unreachable objects are discarded.
+	- Surviving objects are copied into a Survivor space bumping their age counter.
+	- Eden is reclaimed for subsequent allocations.
+
+- On the next young GC:
+	- live objects from both Eden and the currently active survivor space are copied into the other survivor space
+	- The old survivor space and Eden are cleared
+
+- Once an object hits the tenuring threshold (or if the target survivor space fills up), it gets promoted to the old generation.
+
+
+Note:
+
+- In practice, tuning the tenuring threshold comes down to balancing young GC pause times against old generation bloat
+- In modern JVMs, you rarely hardcode it manually unless GC logs prove premature promotion.
 
 
 ========================================================================================================================
@@ -245,6 +353,17 @@ ZGC
 ------------------------------------------------------------
 Shenandoah
 ------------------------------------------------------------
+
+
+========================================================================================================================
+GC Algorithms
+========================================================================================================================
+
+------------------------------------------------------------
+The Mark-Sweep-Compact algorithm
+------------------------------------------------------------
+
+
 
 
 
