@@ -13,9 +13,6 @@ Source Code (.java) ----[Compiler (javac)]---> Bytecode (.class) ----[JVM (Inter
 	- Executing the instructions via its Execution Engine.
 
 
-
-
-
 ========================================================================================================================
 Class Loader Subsystem (preparing the code)
 ========================================================================================================================
@@ -51,9 +48,6 @@ Initialization
 ------------------------------------------------------------
 
 - The JVM runs any static initializer blocks and assigns your actual starting values to static variables.
-
-
-
 
 
 ========================================================================================================================
@@ -134,9 +128,6 @@ Native Method Stack
 - Works just like the JVM Stack, except it tracks calls made to non-Java code (like C/C++ libraries via JNI).
 
 
-
-
-
 ========================================================================================================================
 The Execution Engine (Running the Instructions)
 ========================================================================================================================
@@ -172,22 +163,6 @@ Garbage Collection (GC)
 - As methods finish and their Stack Frames are popped off, objects in the Heap that no longer have references pointing to them are automatically cleaned up by the Garbage Collector to free up memory.
 
 
-
-
-
-========================================================================================================================
-Debugging Memory Issues:
-========================================================================================================================
-
-Profiling tools like Eclipse MAT or Java Flight Recorder help:
-- read heap dumps
-- tune GC pause times for high-frequency trading or massive microservices, and 
-- inspect bytecode
-
-
-
-
-
 ===============================================================================================================================================================================
 Garbage Collection
 ===============================================================================================================================================================================
@@ -203,6 +178,23 @@ Tracing GC
 - Java does not use reference counting for garbage collection; instead, it uses tracing garbage collection (reachability analysis)
 - A tracing garbage collector doesn't simply look for objects that have no variables pointing to them.
 - Instead, it determines which objects are reachable by starting from a set of known starting points called GC Roots.
+- At a conceptual level, tracing GC follows this process:
+
+
+Step 1: Identify GC Roots
+Find the starting references.
+            |
+            V
+Step 2: Trace object references
+Follow references from roots to other objects.
+            |
+            V
+Step 3: Mark reachable objects
+These objects are considered live.
+            |
+            V
+Step 4: Reclaim unreachable objects
+Memory occupied by garbage can be reclaimed.
 
 
 ------------------------------------------------------------
@@ -239,27 +231,82 @@ emp2.department = new Department(); // no local reference variable for Departmen
 - Even if two objects reference each other (Circular referencing), they can still be garbage collected if neither is reachable from any GC Root.
 
 
+========================================================================================================================
+GC Algorithms
+========================================================================================================================
+
 ------------------------------------------------------------
-How does tracing GC work?
+Mark-Sweep
 ------------------------------------------------------------
 
-- At a conceptual level, tracing GC follows this process:
+- Mark-Sweep works in two primary phases.
+- Imagine the heap contains five objects
+
+Heap
+┌───────────────────────┐
+│ Object A  (Reachable)        │
+│ Object B  (Unreachable)      │
+│ Object C  (Reachable)        │
+│ Object D  (Unreachable)      │
+│ Object E  (Reachable)        │
+└───────────────────────┘
 
 
-Step 1: Identify GC Roots
-Find the starting references.
-            |
-            V
-Step 2: Trace object references
-Follow references from roots to other objects.
-            |
-            V
-Step 3: Mark reachable objects
-These objects are considered live.
-            |
-            V
-Step 4: Reclaim unreachable objects
-Memory occupied by garbage can be reclaimed.
+Phase 1: Mark
+- The GC starts from GC Roots and traces references.
+- It marks all reachable objects as live.
+
+Phase 2: Sweep
+- The GC scans the heap and reclaims memory occupied by unmarked objects.
+
+┌──────┬──────┬──────┬──────┬──────┐
+│  A     │ FREE   │  C    │ FREE   │  E     │
+└──────┴──────┴──────┴──────┴──────┘
+
+
+Problem with Mark-Sweep: Memory fragmentation
+- Notice that free memory is scattered between live objects.
+- Suppose a new object requires a contiguous block of 2 units
+- Even though the heap has 2 free units in total, they aren't adjacent, in a simple contiguous-allocation model, the object cannot fit.
+
+
+------------------------------------------------------------
+Mark-Compact
+------------------------------------------------------------
+
+- Mark-Compact solves the fragmentation problem.
+- It also has two main phases, but the second phase is different.
+
+Phase 1: Mark
+- Same as before. Identify reachable objects.
+
+Phase 2: Compact
+- Instead of simply reclaiming dead object locations, the collector moves live objects together, creating contiguous free space.
+
+┌──────┬──────┬──────┬──────┬──────┐
+│  A     │  C     │  E    │ FREE   │  FREE  │
+└──────┴──────┴──────┴──────┴──────┘
+
+
+Problem with Mark-Compact:
+- Moving objects is expensive.
+- During compaction, the objects move to different memory locations
+- The JVM must ensure that references pointing to the object are updated correctly
+- This involves object movement, reference adjustment and coordination with application execution.
+- Therefore, compaction can introduce additional processing overhead.
+
+
+------------------------------------------------------------
+Copying
+------------------------------------------------------------
+
+- The copying algorithm uses separate source (From-space) and destination (To-space) spaces.
+- When GC happens:
+	- Identify reachable objects in From-space.
+	- Copy only reachable objects into To-space.
+	- Update references to the copied objects.
+	- Reclaim the entire From-space.
+	- Swap the roles of the two spaces.
 
 
 ========================================================================================================================
@@ -290,58 +337,141 @@ Heap Generations:
 Young Generation: 
 
 Eden: 
-
 - This is where most newly created objects are initially allocated.
 - As the application creates more objects, Eden gradually fills up.
 - The JVM can trigger a Young GC (Minor GC) when Eden runs out of available space.
 
 Survivor Spaces (S0, S1): 
-
 - These spaces temporarily hold objects that survive Young GC.
 
-
-
 Old Generation (Tenured): 
-
 - Objects that survive multiple Young GC cycles may eventually be promoted to Old Generation.
 
 
-
-Note:
+------------------------------------------------------------
+Why do we need Young & Old Generations?
+------------------------------------------------------------
 
 - Young GC happens relatively frequently while old Generation collection is generally less frequent.
 - Collecting short-lived objects is usually cheaper than collecting the entire heap.
 
 
 ------------------------------------------------------------
-How objects move from Eden -> Survivor (S0/S1) -> Old Generation
+How objects are promoted (Eden -> S0/S1 -> Old Generation)
 ------------------------------------------------------------
 
 - When Young GC occurs:
-	- The collector identifies live objects.
-	- Unreachable objects are discarded.
+	- The collector identifies live objects in From-space.
 	- Surviving objects are copied into a Survivor space bumping their age counter.
+	- Update references to the copied objects.
 	- Eden is reclaimed for subsequent allocations.
 
 - On the next young GC:
-	- live objects from both Eden and the currently active survivor space are copied into the other survivor space
+	- Live objects from both Eden and the currently active survivor space are copied into the other survivor space (destination)
 	- The old survivor space and Eden are cleared
+	- Age counter is increased
 
-- Once an object hits the tenuring threshold (or if the target survivor space fills up), it gets promoted to the old generation.
+- Once an object hits the tenuring age threshold (or if the target survivor space fills up), it gets promoted to the old generation.
+
 
 
 Note:
-
 - In practice, tuning the tenuring threshold comes down to balancing young GC pause times against old generation bloat
 - In modern JVMs, you rarely hardcode it manually unless GC logs prove premature promotion.
+
+
+------------------------------------------------------------
+Algorithms used in Generational GC
+------------------------------------------------------------
+
+- Traditional generational collectors use different strategies for different heap areas.
+
+Heap area		Common strategy				why?
+--------------------------------------------------------------------------
+Young Generation	Copying					Most objects die young. Copying only the surviving objects is efficient.
+Old Generation		Mark-Sweep and/or Mark-Compact		Many objects survive for a long time. Copying all of them repeatedly would be expensive.
 
 
 ========================================================================================================================
 Collectors
 ========================================================================================================================
 
+- Different applications have different performance requirements like throughput, latency.
+- Throughput is the percentage of total time your app spends running your code versus doing garbage collection.
+- Latency measures responsiveness for a single operation
+
+
+Example:
+
+Application A: Batch processing
+	- Processes millions of records.
+	- Runs background jobs.
+	- Can tolerate occasional pauses.
+	- Needs maximum processing throughput.
+
+Application B: Banking transaction API
+	- Handles customer transactions.
+	- Needs predictable response times.
+	- Cannot tolerate long pauses.
+	- Prioritises low latency.
+
+
+- Stop-The-World means the JVM temporarily pauses application threads so that certain GC operations can safely execute.
+
+
 ------------------------------------------------------------
-G1GC (default)
+Serial GC
+------------------------------------------------------------
+
+- It uses a single GC thread to perform garbage collection.
+
+
+Application Threads
+┌────────┐ ┌────────┐ ┌────────┐
+│Thread 1  │ │Thread 2   │ │Thread 3  │
+└────────┘ └────────┘ └────────┘
+       ALL PAUSED
+
+          GC
+           |
+           ▼
+      GC Thread 
+
+
+- Uses Stop-The-World for its collection work.
+- Has relatively low GC overhead.
+- Can have longer pauses for larger heaps.
+- Useful for small applications, simple standalone programs and environments with limited CPU resources.
+
+ 
+------------------------------------------------------------
+Parallel GC
+------------------------------------------------------------
+
+- Uses multiple GC worker threads.
+
+
+Application Threads
+┌────────┐ ┌────────┐ ┌────────┐
+│Thread 1  │ │Thread 2   │ │Thread 3  │
+└────────┘ └────────┘ └────────┘
+       ALL PAUSED
+
+           GC
+            |
+     ┌────┼────┐
+     ▼     ▼     ▼
+     GC 1  GC 2  GC 3
+
+
+- Still performs Stop-The-World collections.
+- Can collect memory faster using multiple CPU cores.
+- Focuses on maximising throughput.
+- Useful for batch processing, data processing and applications where overall processing throughput matters more than very short individual pauses.
+
+
+------------------------------------------------------------
+G1 GC (default)
 ------------------------------------------------------------
 
 
@@ -353,17 +483,6 @@ ZGC
 ------------------------------------------------------------
 Shenandoah
 ------------------------------------------------------------
-
-
-========================================================================================================================
-GC Algorithms
-========================================================================================================================
-
-------------------------------------------------------------
-The Mark-Sweep-Compact algorithm
-------------------------------------------------------------
-
-
 
 
 
@@ -388,3 +507,63 @@ How volatile, synchronized, final, and java.util.concurrent.atomic (like AtomicI
 ========================================================================================================================
 
 
+
+
+
+===============================================================================================================================================================================
+Debugging Memory Issues:
+===============================================================================================================================================================================
+
+Profiling tools like Eclipse MAT or Java Flight Recorder help:
+- read heap dumps
+- tune GC pause times for high-frequency trading or massive microservices, and 
+- inspect bytecode
+
+
+========================================================================================================================
+ Common JVM Flags by Category
+========================================================================================================================
+
+- JVM flags generally follow three prefixes: 
+	- standard (-X)
+	- non-standard (-Xms, -Xmx)
+	- advanced/behavioral (-XX:)
+
+------------------------------------------------------------
+Memory & Heap Sizing:
+------------------------------------------------------------
+
+-Xms<size> — Sets the initial heap size (e.g., -Xms2g).
+-Xmx<size> — Sets the maximum heap size (e.g., -Xmx4g).
+-XX:MaxMetaspaceSize=<size> — Caps native memory used for class metadata.
+
+------------------------------------------------------------
+Garbage Collector & Pause Time Tuning
+------------------------------------------------------------
+
+-XX:+UseG1GC / -XX:+UseZGC — Selects the garbage collector.
+-XX:MaxGCPauseMillis=200 — Sets a soft target (in milliseconds) for maximum GC pause times (used by G1/Parallel).
+-XX:MaxTenuringThreshold=15 — Sets the maximum age counter before surviving objects are promoted to the Old Generation (range: 0 to 15).
+-XX:TargetSurvivorRatio=50 — Sets the desired percentage of Survivor space used after a Minor GC before the JVM dynamically lowers the tenuring threshold.
+
+------------------------------------------------------------
+Heap Dumps (Out-Of-Memory Troubleshooting)
+------------------------------------------------------------
+
+-XX:+HeapDumpOnOutOfMemoryError — Automatically generates a .hprof heap dump file if the app crashes with an OutOfMemoryError.
+-XX:HeapDumpPath=/var/log/app/heapdump.hprof — Specifies where to save the dump file.
+
+------------------------------------------------------------
+GC Logging (Java 9+ Unified Logging)
+------------------------------------------------------------
+
+-Xlog:gc*:file=/var/log/app/gc.log:time,uptime,level,tags:filecount=5,filesize=20M — Writes detailed GC activity, pause durations, and tenuring stats to rotating log files.
+(Note: Older flags like -XX:+PrintGCDetails were removed in Java 9+ in favor of -Xlog.)
+
+------------------------------------------------------------
+Inspecting Active Settings on a Running App
+------------------------------------------------------------
+
+- Print all active flags: jcmd <PID> VM.flags
+- Trigger a live heap dump manually: jcmd <PID> GC.heap_dump /path/to/dump.hprof
+- Check basic system properties & flags: jinfo -flags <PID>
