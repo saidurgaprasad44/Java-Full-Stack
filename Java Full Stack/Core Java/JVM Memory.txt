@@ -424,6 +424,7 @@ Serial GC
 ------------------------------------------------------------
 
 - It uses a single GC thread to perform garbage collection.
+- It uses Copying for Young generation and Mark-Sweep-Compact for Old generation.
 
 
 Application Threads
@@ -443,12 +444,13 @@ Application Threads
 - Can have longer pauses for larger heaps.
 - Useful for small applications, simple standalone programs and environments with limited CPU resources.
 
- 
+
 ------------------------------------------------------------
 Parallel GC
 ------------------------------------------------------------
 
 - Uses multiple GC worker threads.
+- It uses same Copying and Mark-Sweep-Compact.
 
 
 Application Threads
@@ -474,16 +476,65 @@ Application Threads
 G1 GC (default)
 ------------------------------------------------------------
 
+- Instead of treating the heap as a few large contiguous areas, it divides the heap into many small, equally sized regions.
+- A region can be classified as:
+
+
+E = Eden region
+S = Survivor region
+O = Old region
+H = Humongous region
+F = Free
+
+
+G1 Heap
++-----+-----+-----+-----+-----+
+|        H        |  O  |  E  |
++-----+-----+-----+-----+-----+
+|  O  |  O  |  E  |  S  |     |
++-----+-----+-----+-----+  H  |
+|  F  |  S  |  O  |  F  |     |
++-----+-----+-----+-----+-----+
+|  O  |  S  |  E  |  H  |  F  |
++-----+-----+-----+-----+-----+
+
+
+- G1 assigns these regions dynamically i.e., they change as the objects are collected.
+- When Eden fills up, G1 estimates how much garbage can be reclaimed from different regions
+- G1 prioritises/selects Eden regions with high reclamation potential relative to their collection cost for a young GC. Hence the name Garbage First.
+- After collecting them, it can reuse the reclaimed regions for other purposes.
+- Humungous objects (Objects with size at least half a G1 Region) are allocated directly into one or more contiguous Humongous regions rather than following the ordinary Eden allocation path
+- It uses copying/evacuation techniques.
+- Useful for general-purpose backend applications, enterprise Spring Boot services and applications requiring a balance between throughput and pause times.
+
 
 ------------------------------------------------------------
 ZGC 
 ------------------------------------------------------------
+
+- Its key characteristic is that most expensive GC work happens concurrently with application threads.
+- ZGC uses advanced mechanisms including:
+	- Colored pointers.
+	- Load barriers.
+	- Concurrent marking.
+	- Concurrent relocation.
+
+- ZGC is useful when low latency is a major requirement, especially with large heaps.
+- Java 21 introduced Generational ZGC as an option, and it became the default ZGC mode in JDK 23.
 
 
 ------------------------------------------------------------
 Shenandoah
 ------------------------------------------------------------
 
+- Shenandoah is another low-latency collector.
+- Its important characteristics include:
+	- Concurrent marking.
+	- Concurrent compaction.
+	- Concurrent evacuation.
+	- Short Stop-The-World pauses.
+
+- Shenandoah uses Brooks-style forwarding pointers and barriers.
 
 
 ===============================================================================================================================================================================
@@ -491,8 +542,13 @@ Java Memory Model / JMM
 ===============================================================================================================================================================================
 
 ========================================================================================================================
-The 3 core concurrency problems: Visibility, Atomicity, and Instruction Reordering.
+Core Concurrency Problems 
 ========================================================================================================================
+
+Visibility
+Atomicity
+Instruction Reordering
+
 
 ========================================================================================================================
 Hardware reality vs. JMM abstraction (CPU registers/L1 caches vs. Main Memory).
@@ -506,13 +562,35 @@ Happens-Before guarantees
 How volatile, synchronized, final, and java.util.concurrent.atomic (like AtomicInteger) enforce JMM rules.
 ========================================================================================================================
 
+- volatile
+- synchronized
+- Happens-before relationship
+- Memory barriers
+- Safe publication
 
 
 
 
 ===============================================================================================================================================================================
-Debugging Memory Issues:
+GC Optimization & Debugging Memory Issues:
 ===============================================================================================================================================================================
+
+GC Optimization
+
+- STW pauses
+- Concurrent Collection
+- Allocation optimization
+- Tuning
+
+
+Troubleshooting
+
+- GC Logs
+- Heap dumps
+- Memory leaks
+- Excessive GC
+- OutOfMemoryError
+
 
 Profiling tools like Eclipse MAT or Java Flight Recorder help:
 - read heap dumps
@@ -567,3 +645,50 @@ Inspecting Active Settings on a Running App
 - Print all active flags: jcmd <PID> VM.flags
 - Trigger a live heap dump manually: jcmd <PID> GC.heap_dump /path/to/dump.hprof
 - Check basic system properties & flags: jinfo -flags <PID>
+
+
+========================================================================================================================
+Configure the settings (JVM options)
+========================================================================================================================
+
+- You can configure all of these settings by passing command-line flags (JVM options) to the java executable when launching your application.
+- Depending on how you run your app (locally, in a container, or on a server), you place these flags in different configuration files or environment variables.
+
+
+------------------------------------------------------------
+Command Line (Direct)
+------------------------------------------------------------
+
+- Pass them right before -jar or your main class name.
+
+Example: java -Xms2g -Xmx2g -XX:+UseG1GC -jar myapp.jar
+
+------------------------------------------------------------
+Docker / Kubernetes / Cloud
+------------------------------------------------------------
+
+- Set the JAVA_TOOL_OPTIONS environment variable. 
+- The JVM automatically picks up any flags stored here without needing to modify your startup script.
+
+Example: export JAVA_TOOL_OPTIONS="-Xms2g -Xmx2g -XX:+UseG1GC"
+
+------------------------------------------------------------
+Spring Boot
+------------------------------------------------------------
+
+- Maven: mvn spring-boot:run -Dspring-boot.run.jvmArguments="-Xmx2g -XX:+UseG1GC"
+- Gradle: Add applicationDefaultJvmArgs = ['-Xmx2g', '-XX:+UseG1GC'] inside the application block in build.gradle.
+
+------------------------------------------------------------
+IDEs (IntelliJ IDEA / Eclipse)
+------------------------------------------------------------
+
+- Open your Run/Debug Configurations, click Modify options, and enable Add VM options.
+
+------------------------------------------------------------
+Application Servers (Tomcat / JBoss)
+------------------------------------------------------------
+
+-  Add them to JAVA_OPTS or CATALINA_OPTS inside setenv.sh (Linux) or setenv.bat (Windows).
+
+===============================================================================================================================================================================
