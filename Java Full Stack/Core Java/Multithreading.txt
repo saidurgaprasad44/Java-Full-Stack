@@ -39,10 +39,10 @@ Shared state		Local variables, instance variables, static variables, object shar
 Race conditions		How concurrent execution causes unpredictable results
 Critical sections	Identifying code that accesses shared mutable state
 Thread safety		What makes an object thread-safe; statelessness and immutability
+Java Memory Model (JMM)	Visibility, atomicity, ordering, happens-before relationship, safe publication
 Synchronization		Why concurrent access needs coordination
 synchronized		Intrinsic locks, mutual exclusion, visibility, reentrancy
 volatile		Visibility, ordering guarantees, and why it doesn't make compound operations atomic
-Java Memory Model (JMM)	Visibility, atomicity, ordering, happens-before relationship, safe publication
 
 
 Advanced synchronization mechanisms:
@@ -507,11 +507,6 @@ TERMINATED
 - The thread is dead and cannot be restarted. Calling t.start() a second time throws an IllegalThreadStateException.
 
 
-
-
-CPU cache visibility
-flushing to main memory
-
 ========================================================================================================================
 Thread interruption
 ========================================================================================================================
@@ -550,10 +545,10 @@ Shared state		Local variables, instance variables, static variables, object shar
 Race conditions		How concurrent execution causes unpredictable results
 Critical sections	Identifying code that accesses shared mutable state
 Thread safety		What makes an object thread-safe; statelessness and immutability
+Java Memory Model (JMM)	Visibility, atomicity, ordering, happens-before relationship, safe publication
+volatile		Visibility, ordering guarantees, and why it doesn't make compound operations atomic
 Synchronization		Why concurrent access needs coordination
 synchronized		Intrinsic locks, mutual exclusion, visibility, reentrancy
-volatile		Visibility, ordering guarantees, and why it doesn't make compound operations atomic
-Java Memory Model (JMM)	Visibility, atomicity, ordering, happens-before relationship, safe publication
 
 
 ------------------------------------------------------------
@@ -594,51 +589,111 @@ LockSupport.park()
 - It means, "Pause this thread until it is permitted to continue".
 
 
+========================================================================================================================
+Java Memory Model / JMM
+========================================================================================================================
+
+- It defines the rules for how multiple threads interact with shared data in memory.
 
 
+For Example:
 
-Problems with Multithreads:
+class SharedData {
+    int count = 0;
+}
 
-- Race-conditions & Lost Updates
-- Visibility
-- instruction reordering
-- happens-before relationships
-- Dead Locks
-- Starvation
-- livelock
-- contention
+public class Main {
+    public static void main(String[] args) {
+        SharedData data = new SharedData();
+
+        Thread t1 = new Thread(() -> { // Thread 1 writes 10 into count
+            data.count = 10;
+        });
+
+        Thread t2 = new Thread(() -> { // Thread 2 reads count
+            System.out.println(data.count);
+        });
+
+        t1.start();
+        t2.start();
+    }
+}
 
 
-Race-condition causes:
+- The expected result from Thread 2 is 10, but it could be 0 or 10.
+- Because, starting two threads doesn't automatically guarantee:
+	- The order in which their operations execute or
+	- The visibility of their changes to each other. 
 
-- mutable
-- stateful (shared)
-- visibility
-- non-atomic modifying operations
+- This introduces three important concurrency problems: visibility, ordering, atomicity
+
 
 ------------------------------------------------------------
-Solutions:
+Why this happens:
 ------------------------------------------------------------
 
-- When multiple threads in your thread pool access the same shared variable, two classic problems happen: 
+Compiler & CPU Reordering: 
+- The JIT compiler (which compiles bytecode into native instructions in the JVM Code Cache) and the CPU itself may reorder instructions to optimize execution speed.
 
-Race Conditions: Two threads modifying data at the same time
-Visibility Issues: A thread reading stale cached data instead of the latest value. 
+CPU Data Caching: 
+- For speed, each CPU core reads and writes shared variables (like `count`) in its own local data caches (L1d/L2) and registers rather than going straight to main RAM every time. 
+- Updates in Core 1's cache aren't immediately visible to Core 2.
 
-- Java uses synchronized and volatile to solve these
+
+========================================================================================================================
+Core Concurrency Problems 
+========================================================================================================================
+
+Visibility: 
+- Will one thread see another thread's latest changes?
+
+Ordering: 
+- Can operations appear to execute in a different order from what the programmer wrote?
+
+Atomicity: 
+- Can a compound operation be interrupted or observed partially by another thread?
+
+
+- JMM defines the rules that govern these behaviours.
+
+
+========================================================================================================================
+How volatile, synchronized, final, and java.util.concurrent.atomic (like AtomicInteger) enforce JMM rules.
+========================================================================================================================
+
+------------------------------------------------------------
+Happens-before relationship
+------------------------------------------------------------
+
+------------------------------------------------------------
+Memory barriers
+------------------------------------------------------------
+
+------------------------------------------------------------
+Safe publication
+------------------------------------------------------------
+
+
+- volatile
+- synchronized
+- final
+- atomic variables
 
 
 ------------------------------------------------------------
-synchronized:
+JMM Rules (JSR-133):
 ------------------------------------------------------------
 
-- It guarantees both mutual exclusion (one thread at a time by locking) and memory visibility
+1. Program Order Rule: Each action in a single thread happens-before every subsequent action in that same thread (as-if-serial).
+2. Monitor Lock Rule: An unlock on a monitor (synchronized exit) happens-before every subsequent lock on that same monitor.
+3. Volatile Variable Rule: A write to a volatile field happens-before every subsequent read of that same volatile field.
+4. Thread Start Rule: A call to Thread.start() happens-before any action inside the started thread.
+5. Thread Termination Rule: Any action in a thread happens-before another thread detects that it has terminated (via Thread.join() or isAlive()).
+6. Interruption Rule: A thread calling interrupt() on another thread happens-before the interrupted thread detects the interrupt.
+7. Finalizer Rule: The end of an object's constructor happens-before the start of its finalize() method.
+8. Transitivity: If action A happens-before B, and B happens-before C, then A happens-before C.
+9. final Field Freeze Rule: Properly constructed final fields are guaranteed to be visible to all threads once the constructor finishes, even without volatile or synchronized (provided this doesn't escape during construction).
 
-------------------------------------------------------------
-volatile:
-------------------------------------------------------------
-
-- volatile only guarantees memory visibility across threads without locking.
 
 
 ===============================================================================================================================================================================

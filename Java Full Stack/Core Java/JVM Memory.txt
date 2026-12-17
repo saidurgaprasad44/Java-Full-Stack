@@ -1,7 +1,84 @@
 ===============================================================================================================================================================================
-JVM Memory Structure
+JVM Runtime Memory Architecture
 ===============================================================================================================================================================================
 
+- The JVM is just a regular operating system process (written in C++). It requests native RAM from the OS to run itself.
+- The JVM divides the space into two logical categories:
+
+Java Heap Memory:
+
+- The portion of OS memory reserved strictly for your Java objects (new Object()). The JVM's Garbage Collector (GC) manages this area automatically.
+
+Native Memory (Non-Heap):
+
+- Every other piece of OS memory used by the JVM process that the Java Garbage Collector does not manage.
+- Because the JVM itself is a C++ program, it uses standard C/C++ memory allocation (malloc / mmap) to ask the OS for this space.
+
+
+------------------------------------------------------------
+The Heap
+------------------------------------------------------------
+
+- Memory where all objects (created with new) and arrays live
+- When the class is loaded, all static fields whether they are primitives like int or object references are allocated inside java.lang.Class mirror object on the Heap.
+- If a static reference points to an object created with new, that object also lives on the Heap
+- The objects in heap are created either by a method stack frame or by Class object when the class loads.
+
+
+------------------------------------------------------------
+Metaspace / Method Area (formerly PermGen)
+------------------------------------------------------------
+
+- This stores class-level metadata such as:
+	- class structures
+	- method bytecode
+	- the Runtime Constant Pool
+
+
+------------------------------------------------------------
+Code Cache
+------------------------------------------------------------
+
+- The HotSpot JIT compiler compiles frequently executed ("hot") bytecode into native CPU machine instructions and stores them in the JVM's Code Cache.
+- When a thread executes that code, the CPU fetches those instructions from RAM into the CPU core's instruction cache (L1i) and instruction pipeline for fast execution—just like any compiled C or C++ program.
+
+
+------------------------------------------------------------
+JVM Stack frames
+------------------------------------------------------------
+
+- Tracks method calls for that specific thread. 
+- Every time a method is called, a new block called a Stack Frame is pushed onto the stack. 
+- The frame holds:
+	- Local primitive variables (int, boolean, double).
+	- References (memory pointers) to objects sitting in the Heap.
+
+- When a method finishes, its frame is immediately popped off and destroyed. 
+- If methods call each other too deeply (like infinite recursion), this fills up and throws a StackOverflowError.
+
+
+------------------------------------------------------------
+PC Register
+------------------------------------------------------------
+
+- Program Counter Register is a tiny pointer that keeps track of the exact bytecode instruction the thread is currently executing
+
+
+------------------------------------------------------------
+Native Method Stack 
+------------------------------------------------------------
+
+- Works just like the JVM Stack, except it tracks calls made to non-Java code (like C/C++ libraries via JNI).
+
+
+
+
+
+
+
+===============================================================================================================================================================================
+JVM Runtime Process
+===============================================================================================================================================================================
 
 Source Code (.java) ----[Compiler (javac)]---> Bytecode (.class) ----[JVM (Interpreter + JIT Compiler)]---> Machine Code (0s & 1s)
 
@@ -14,7 +91,7 @@ Source Code (.java) ----[Compiler (javac)]---> Bytecode (.class) ----[JVM (Inter
 
 
 ========================================================================================================================
-Class Loader Subsystem (preparing the code)
+Class Loader Subsystem (process startup & class loading)
 ========================================================================================================================
 
 - Before any instruction runs, when the JVM starts up, it must bring the .class bytecode files from hard drive into RAM. 
@@ -51,81 +128,22 @@ Initialization
 
 
 ========================================================================================================================
-Runtime Data Areas (organizing Memory)
+Runtime Data Areas (Memory Setup)
 ========================================================================================================================
 
-- The JVM places everything into the memory regions
+------------------------------------------------------------
+Shared areas 
+------------------------------------------------------------
 
-
-==========================================================================================
-Shared Memory (Across All Threads):
-==========================================================================================
-
+- The heap holds objects and arrays, while the method area / metaspace holds class metadata and constant pools and Code Cache stores the JIT compiler compiled hot spot native code.
 - Because every thread can access these areas, this is where you have to worry about thread safety and synchronization.
 
 
 ------------------------------------------------------------
-The Heap
+Per-thread areas
 ------------------------------------------------------------
 
-- Memory where all objects (created with new) and arrays live
-- When the class is loaded, all static fields whether they are primitives like int or object references are allocated inside java.lang.Class mirror object on the Heap.
-- If a static reference points to an object created with new, that object also lives on the Heap
-- The objects in heap are created either by a method stack frame or by Class object when the class loads.
-
-
-------------------------------------------------------------
-Metaspace / Method Area (formerly PermGen)
-------------------------------------------------------------
-
-- This stores class-level metadata such as:
-	- class structures
-	- method bytecode
-	- the Runtime Constant Pool
-
-- It lives in native OS memory rather than inside the main JVM heap.
-
-
-------------------------------------------------------------
-Code Cache
-------------------------------------------------------------
-
-- Stores frequently executed bytecode that the Just-In-Time (JIT) compiler has translated into raw CPU machine instructions.
-
-
-==========================================================================================
-Per-Thread Memory (Private to Each Thread)
-==========================================================================================
-
-- Every time Java starts a new thread, the JVM carves out a private workspace for it. Other threads cannot touch this memory.
-
-
-------------------------------------------------------------
-JVM Stack frames
-------------------------------------------------------------
-
-- Tracks method calls for that specific thread. 
-- Every time a method is called, a new block called a Stack Frame is pushed onto the stack. 
-- The frame holds:
-	- Local primitive variables (int, boolean, double).
-	- References (memory pointers) to objects sitting in the Heap.
-
-- When a method finishes, its frame is immediately popped off and destroyed. 
-- If methods call each other too deeply (like infinite recursion), this fills up and throws a StackOverflowError.
-
-
-------------------------------------------------------------
-PC Register
-------------------------------------------------------------
-
-- Program Counter Register is a tiny pointer that keeps track of the exact bytecode instruction the thread is currently executing
-
-
-------------------------------------------------------------
-Native Method Stack 
-------------------------------------------------------------
-
-- Works just like the JVM Stack, except it tracks calls made to non-Java code (like C/C++ libraries via JNI).
+- Each thread gets its own JVM stack (frames, local variables, operand stack), PC register (current bytecode pointer), and native method stack.
 
 
 ========================================================================================================================
@@ -133,6 +151,7 @@ The Execution Engine (Running the Instructions)
 ========================================================================================================================
 
 - Now the Execution Engine reads the bytecode pointed to by the PC Register and turns it into actions on your CPU:
+
 
 ------------------------------------------------------------
 Step-by-Step Interpretation
@@ -142,6 +161,7 @@ Step-by-Step Interpretation
 - The PC Register updates to the next bytecode instruction, and the cycle repeats.
 - When a method like c1.add(2, 3) is called, a new Stack Frame is pushed onto the Stack, and the PC Register jumps to the bytecode inside add().
 
+
 ------------------------------------------------------------
 Profiling & JIT Compilation
 ------------------------------------------------------------
@@ -150,17 +170,24 @@ Profiling & JIT Compilation
 - Once a method crosses a threshold (becoming a "hot spot"), the JIT (Just-In-Time) Compiler compiles that entire method's bytecode into highly optimized native machine code and saves it in the Code Cache.
 - Next time that method runs, the JVM skips the interpreter and routes execution straight to the native machine code in the Code Cache.
 
+
 ------------------------------------------------------------
 Native Method Interface (JNI)
 ------------------------------------------------------------
 
 - If your Java code needs to interact directly with the operating system (like reading a file or opening a network socket), the JVM uses JNI to call pre-compiled C/C++ native libraries.
 
+
 ------------------------------------------------------------
 Garbage Collection (GC)
 ------------------------------------------------------------
 
 - As methods finish and their Stack Frames are popped off, objects in the Heap that no longer have references pointing to them are automatically cleaned up by the Garbage Collector to free up memory.
+
+
+
+
+
 
 
 ===============================================================================================================================================================================
@@ -537,36 +564,7 @@ Shenandoah
 - Shenandoah uses Brooks-style forwarding pointers and barriers.
 
 
-===============================================================================================================================================================================
-Java Memory Model / JMM
-===============================================================================================================================================================================
 
-========================================================================================================================
-Core Concurrency Problems 
-========================================================================================================================
-
-Visibility
-Atomicity
-Instruction Reordering
-
-
-========================================================================================================================
-Hardware reality vs. JMM abstraction (CPU registers/L1 caches vs. Main Memory).
-========================================================================================================================
-
-========================================================================================================================
-Happens-Before guarantees
-========================================================================================================================
-
-========================================================================================================================
-How volatile, synchronized, final, and java.util.concurrent.atomic (like AtomicInteger) enforce JMM rules.
-========================================================================================================================
-
-- volatile
-- synchronized
-- Happens-before relationship
-- Memory barriers
-- Safe publication
 
 
 
@@ -607,6 +605,7 @@ Profiling tools like Eclipse MAT or Java Flight Recorder help:
 	- non-standard (-Xms, -Xmx)
 	- advanced/behavioral (-XX:)
 
+
 ------------------------------------------------------------
 Memory & Heap Sizing:
 ------------------------------------------------------------
@@ -614,6 +613,7 @@ Memory & Heap Sizing:
 -Xms<size> — Sets the initial heap size (e.g., -Xms2g).
 -Xmx<size> — Sets the maximum heap size (e.g., -Xmx4g).
 -XX:MaxMetaspaceSize=<size> — Caps native memory used for class metadata.
+
 
 ------------------------------------------------------------
 Garbage Collector & Pause Time Tuning
@@ -624,6 +624,7 @@ Garbage Collector & Pause Time Tuning
 -XX:MaxTenuringThreshold=15 — Sets the maximum age counter before surviving objects are promoted to the Old Generation (range: 0 to 15).
 -XX:TargetSurvivorRatio=50 — Sets the desired percentage of Survivor space used after a Minor GC before the JVM dynamically lowers the tenuring threshold.
 
+
 ------------------------------------------------------------
 Heap Dumps (Out-Of-Memory Troubleshooting)
 ------------------------------------------------------------
@@ -631,12 +632,14 @@ Heap Dumps (Out-Of-Memory Troubleshooting)
 -XX:+HeapDumpOnOutOfMemoryError — Automatically generates a .hprof heap dump file if the app crashes with an OutOfMemoryError.
 -XX:HeapDumpPath=/var/log/app/heapdump.hprof — Specifies where to save the dump file.
 
+
 ------------------------------------------------------------
 GC Logging (Java 9+ Unified Logging)
 ------------------------------------------------------------
 
 -Xlog:gc*:file=/var/log/app/gc.log:time,uptime,level,tags:filecount=5,filesize=20M — Writes detailed GC activity, pause durations, and tenuring stats to rotating log files.
 (Note: Older flags like -XX:+PrintGCDetails were removed in Java 9+ in favor of -Xlog.)
+
 
 ------------------------------------------------------------
 Inspecting Active Settings on a Running App
@@ -663,6 +666,7 @@ Command Line (Direct)
 
 Example: java -Xms2g -Xmx2g -XX:+UseG1GC -jar myapp.jar
 
+
 ------------------------------------------------------------
 Docker / Kubernetes / Cloud
 ------------------------------------------------------------
@@ -672,6 +676,7 @@ Docker / Kubernetes / Cloud
 
 Example: export JAVA_TOOL_OPTIONS="-Xms2g -Xmx2g -XX:+UseG1GC"
 
+
 ------------------------------------------------------------
 Spring Boot
 ------------------------------------------------------------
@@ -679,16 +684,19 @@ Spring Boot
 - Maven: mvn spring-boot:run -Dspring-boot.run.jvmArguments="-Xmx2g -XX:+UseG1GC"
 - Gradle: Add applicationDefaultJvmArgs = ['-Xmx2g', '-XX:+UseG1GC'] inside the application block in build.gradle.
 
+
 ------------------------------------------------------------
 IDEs (IntelliJ IDEA / Eclipse)
 ------------------------------------------------------------
 
 - Open your Run/Debug Configurations, click Modify options, and enable Add VM options.
 
+
 ------------------------------------------------------------
 Application Servers (Tomcat / JBoss)
 ------------------------------------------------------------
 
 -  Add them to JAVA_OPTS or CATALINA_OPTS inside setenv.sh (Linux) or setenv.bat (Windows).
+
 
 ===============================================================================================================================================================================
