@@ -101,14 +101,6 @@ Production concurrency		Request processing, database connection pools, external 
 Thread fundamentals
 ===============================================================================================================================================================================
 
-Topic			Subtopics
-------------------------------------------------------------------
-Thread fundamentals	Process vs thread, concurrency vs parallelism, why multithreading is needed
-Thread and Runnable	Creating, starting, and executing threads; start() vs run()
-Callable and Future	Returning results from tasks and handling exceptions
-Thread lifecycle	New, Runnable, Blocked, Waiting, Timed Waiting, Terminated
-Thread interruption	interrupt(), isInterrupted(), InterruptedException, cooperative cancellation
-
 ========================================================================================================================
 Thread Fundamentals:
 ========================================================================================================================
@@ -418,7 +410,7 @@ submit() vs execute()
 
 
 executor.execute(runnable);
-Future<?> future = executor.submit(runnable);
+Future<?> future = executor.submit(callable);
 
 
 execute()				submit()
@@ -506,6 +498,43 @@ TERMINATED
 - When the run() method finishes normally or exits abruptly due to an uncaught exception.
 - The thread is dead and cannot be restarted. Calling t.start() a second time throws an IllegalThreadStateException.
 
+------------------------------------------------------------
+Thread.sleep()
+------------------------------------------------------------
+
+- This tells the currently executing thread to pause execution for approximately given milli seconds.
+- It does not guarantee that execution resumes at exactly specified milli seconds. The scheduler determines when it runs again.
+- It does not release any locks the thread owns.
+
+Example:
+
+synchronized (account) {
+    Thread.sleep(3000);
+}
+
+- Even while sleeping, the thread continues to own account's intrinsic lock.
+
+------------------------------------------------------------
+object.wait()
+------------------------------------------------------------
+
+- It tells the current thread "I will wait until another thread signals me that I may continue."
+- wait() releases the object's intrinsic lock while waiting.
+
+------------------------------------------------------------
+otherObject.join()
+------------------------------------------------------------
+
+- join() means the current thread waits until the specified thread completes.
+- join() does not pause the target thread. It pauses the thread that calls join().
+
+------------------------------------------------------------
+LockSupport.park()
+------------------------------------------------------------
+
+- This is a lower-level thread parking mechanism provided by Java.
+- It means, "Pause this thread until it is permitted to continue".
+
 
 ========================================================================================================================
 Thread interruption
@@ -545,48 +574,108 @@ Shared state		Local variables, instance variables, static variables, object shar
 Race conditions		How concurrent execution causes unpredictable results
 Critical sections	Identifying code that accesses shared mutable state
 Thread safety		What makes an object thread-safe; statelessness and immutability
-Java Memory Model (JMM)	Visibility, atomicity, ordering, happens-before relationship, safe publication
 volatile		Visibility, ordering guarantees, and why it doesn't make compound operations atomic
 Synchronization		Why concurrent access needs coordination
 synchronized		Intrinsic locks, mutual exclusion, visibility, reentrancy
+Atomic variables	AtomicInteger, AtomicLong, AtomicReference, CAS
+Java Memory Model (JMM)	Visibility, atomicity, ordering, happens-before relationship, safe publication
 
 
-------------------------------------------------------------
-Thread.sleep()
-------------------------------------------------------------
 
-- This tells the currently executing thread to pause execution for approximately given milli seconds.
-- It does not guarantee that execution resumes at exactly specified milli seconds. The scheduler determines when it runs again.
-- It does not release any locks the thread owns.
+========================================================================================================================
+volatile
+========================================================================================================================
+
+- Guarantees visibility and ordering
+
+
+========================================================================================================================
+synchronized
+========================================================================================================================
+
+- Every Java object has a built-in locking mechanism called intrinsic lock, also known as a monitor lock.
+- You acquire it using synchronized.
+
 
 Example:
 
-synchronized (account) {
-    Thread.sleep(3000);
+class SharedResource {
+
+    synchronized void methodA() {
+        System.out.println("Executing method A");
+    }
+
+    void methodB() {
+        synchronized (this) {
+            System.out.println("Executing method B");
+        }
+    }
 }
 
-- Even while sleeping, the thread continues to own account's intrinsic lock.
+
+- Both methods use the same intrinsic lock: this.
+- If Thread 1 enters methodA(), Thread 2 cannot enter methodA() or methodB() on the same object until Thread 1 releases the lock. Because both methods are synchronized
+- Intrinsic lock belongs to the object and not to the methods or individual blocks
+
 
 ------------------------------------------------------------
-object.wait()
+Reentrency
 ------------------------------------------------------------
 
-- It tells the current thread "I will wait until another thread signals me that I may continue."
-- wait() releases the object's intrinsic lock while waiting.
+- Reentrant means that a thread that already owns a lock can acquire the same lock again without getting blocked by itself.
 
-------------------------------------------------------------
-otherObject.join()
-------------------------------------------------------------
 
-- join() means the current thread waits until the specified thread completes.
-- join() does not pause the target thread. It pauses the thread that calls join().
+Example:
 
-------------------------------------------------------------
-LockSupport.park()
-------------------------------------------------------------
+class SharedResource {
 
-- This is a lower-level thread parking mechanism provided by Java.
-- It means, "Pause this thread until it is permitted to continue".
+    synchronized void methodA() {
+        System.out.println("Inside method A");
+
+        methodB();
+    }
+
+    synchronized void methodB() {
+        System.out.println("Inside method B");
+    }
+}
+
+
+- Suppose Thread 1 calls methodA().
+- Execution:
+
+
+Thread 1
+Acquires lock — count 1
+Enters methodA().
+     |
+     V
+Thread 1
+Re-enters same lock — count 2
+Calls methodB(), which is also synchronized on the same object.
+     |
+     V
+Thread 1
+Releases one acquisition — count 1
+Exits methodB().
+     |
+     V
+Thread 1
+Releases final acquisition — count 0
+Exits methodA(). Lock becomes available.
+
+
+- If Java didn't support reentrant locks, Thread 1 would acquire the lock in methodA() and then block when it tried to enter methodB(), because it already owns that lock.
+- Both intrinsic locks and ReentrantLock are reentrant.
+
+
+========================================================================================================================
+atomic variables
+========================================================================================================================
+
+
+
+
 
 
 ========================================================================================================================
@@ -657,27 +746,20 @@ Atomicity:
 - JMM defines the rules that govern these behaviours.
 
 
-========================================================================================================================
-How volatile, synchronized, final, and java.util.concurrent.atomic (like AtomicInteger) enforce JMM rules.
-========================================================================================================================
-
 ------------------------------------------------------------
 Happens-before relationship
 ------------------------------------------------------------
 
-------------------------------------------------------------
-Memory barriers
-------------------------------------------------------------
+- Guarantees Visibility and Ordering
 
 ------------------------------------------------------------
 Safe publication
 ------------------------------------------------------------
 
 
-- volatile
-- synchronized
-- final
-- atomic variables
+------------------------------------------------------------
+Memory barriers
+------------------------------------------------------------
 
 
 ------------------------------------------------------------
@@ -695,7 +777,6 @@ JMM Rules (JSR-133):
 9. final Field Freeze Rule: Properly constructed final fields are guaranteed to be visible to all threads once the constructor finishes, even without volatile or synchronized (provided this doesn't escape during construction).
 
 
-
 ===============================================================================================================================================================================
 Phase 3 — Advanced synchronization mechanisms
 ===============================================================================================================================================================================
@@ -705,9 +786,107 @@ Topic				Subtopics
 wait(), notify(), notifyAll()	Inter-thread communication and monitor coordination
 Explicit locks			Lock, ReentrantLock, tryLock(), fairness, lock release
 Conditions			Condition, await(), signal(), signalAll()
-Atomic variables		AtomicInteger, AtomicLong, AtomicReference, CAS
 Deadlocks			Conditions, prevention, detection, and troubleshooting
 Other concurrency problems	Starvation, livelock, contention
+
+========================================================================================================================
+Explicit locks
+========================================================================================================================
+
+------------------------------------------------------------
+ReentrantLock
+------------------------------------------------------------
+
+- It is an explicit lock implementation provided by Java's concurrency API.
+- Java provides ReentrantLock through: java.util.concurrent.locks.ReentrantLock
+
+
+Example:
+
+class SharedResource {
+
+    private final ReentrantLock lock = new ReentrantLock();
+
+    void methodA() {
+
+        lock.lock();
+
+        try {
+            System.out.println("Executing method A");
+        } finally {
+            lock.unlock();
+        }
+    }
+}
+
+
+- Here, unlike synchronized, you explicitly acquire and release the lock.
+- The finally block is important because forgetting unlock() can leave other threads waiting indefinitely.
+
+
+------------------------------------------------------------
+Why use ReentrantLock?
+------------------------------------------------------------
+
+tryLock():
+
+- You want to acquire a lock only if it is immediately available. Otherwise, you want to do something else.
+- With synchronized, you cannot directly achieve this.
+- With ReentrantLock:
+
+
+ReentrantLock lock = new ReentrantLock();
+
+if (lock.tryLock()) {
+
+    try {
+        System.out.println("Lock acquired");
+        // Perform operation
+
+    } finally {
+        lock.unlock();
+    }
+
+} else {
+    System.out.println("Lock unavailable, do something else");
+}
+
+
+- You can also specify a timeout:
+
+
+if (lock.tryLock(2, TimeUnit.SECONDS)) {
+    try {
+        // Perform operation
+    } finally {
+        lock.unlock();
+    }
+}
+
+
+- This is useful in situations where you don't want a thread waiting indefinitely for a resource.
+
+------------------------------------------------------------
+Fairness
+------------------------------------------------------------
+
+- Threads acquire the lock approximately in the order they requested it.
+- Imagine three threads trying to acquire the same lock: While A owns the lock, B and C must wait.
+
+
+Non-fair lock (default):
+
+ReentrantLock lock = new ReentrantLock();
+
+- When Thread A releases the lock, Java does not guarantee that the longest-waiting thread gets it next.
+
+
+Fair lock:
+
+ReentrantLock lock = new ReentrantLock(true);
+
+- Here, true requests a fair locking policy.
+- Threads waiting for the lock are generally given access in the order they requested it.
 
 
 ===============================================================================================================================================================================
@@ -743,11 +922,12 @@ Executor (Base Interface):
 
 Example:
 
-Executor e = (task) -> {
-	Thread t = new Thread(task);
+Executor e = (runnableTask) -> {
+	Thread t = new Thread(runnableTask);
 	t.start();
 };
-Runnable task = () -> {
+
+Runnable runnableTask = () -> {
 	try {
 		Thread.sleep(3000);
 		System.out.println(Thread.currentThread().getName() + " started");
@@ -756,6 +936,7 @@ Runnable task = () -> {
 		e1.printStackTrace();
 	}
 };
+
 e.execute(task);
 
 
