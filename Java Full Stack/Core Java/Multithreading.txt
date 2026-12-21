@@ -27,9 +27,11 @@ Topic			Subtopics
 ------------------------------------------------------------------
 Thread fundamentals	Process vs thread, concurrency vs parallelism, why multithreading is needed
 Thread and Runnable	Creating, starting, and executing threads; start() vs run()
-Callable and Future	Returning results from tasks and handling exceptions
 Thread lifecycle	New, Runnable, Blocked, Waiting, Timed Waiting, Terminated
 Thread interruption	interrupt(), isInterrupted(), InterruptedException, cooperative cancellation
+
+Thread interruption	interrupt(), isInterrupted(), InterruptedException, cooperative cancellation
+
 
 
 Concurrency problems and thread safety:
@@ -39,10 +41,17 @@ Shared state		Local variables, instance variables, static variables, object shar
 Race conditions		How concurrent execution causes unpredictable results
 Critical sections	Identifying code that accesses shared mutable state
 Thread safety		What makes an object thread-safe; statelessness and immutability
-Java Memory Model (JMM)	Visibility, atomicity, ordering, happens-before relationship, safe publication
+volatile		Visibility, ordering guarantees, and why it doesn't make compound operations atomic
 Synchronization		Why concurrent access needs coordination
 synchronized		Intrinsic locks, mutual exclusion, visibility, reentrancy
-volatile		Visibility, ordering guarantees, and why it doesn't make compound operations atomic
+Atomic variables	AtomicInteger, AtomicLong, AtomicReference, CAS
+Java Memory Model (JMM)	Visibility, atomicity, ordering, happens-before relationship, safe publication, memory barriers
+
+why volatile doesn't make compound operations atomic
+Atomic variables	AtomicInteger, AtomicLong, AtomicReference, CAS
+memory barriers
+safe publication
+
 
 
 Advanced synchronization mechanisms:
@@ -51,9 +60,14 @@ Topic				Subtopics
 wait(), notify(), notifyAll()	Inter-thread communication and monitor coordination
 Explicit locks			Lock, ReentrantLock, tryLock(), fairness, lock release
 Conditions			Condition, await(), signal(), signalAll()
-Atomic variables		AtomicInteger, AtomicLong, AtomicReference, CAS
 Deadlocks			Conditions, prevention, detection, and troubleshooting
 Other concurrency problems	Starvation, livelock, contention
+
+wait(), notify(), notifyAll()	Inter-thread communication and monitor coordination
+Conditions			Condition, await(), signal(), signalAll()
+Deadlocks			Conditions, prevention, detection, and troubleshooting
+Other concurrency problems	Starvation, livelock, contention
+
 
 
 Thread pools and task management:
@@ -62,7 +76,7 @@ Topic			Subtopics
 Executor framework	Executor, ExecutorService, ScheduledExecutorService
 Thread pools		Core pool size, maximum pool size, queue capacity, worker threads
 Task rejection		Rejection policies and handling overload
-Future			Result retrieval, cancellation, timeout, exception handling
+Callable & Future	Result retrieval, cancellation, timeout, exception handling
 Executor lifecycle	shutdown(), shutdownNow(), awaitTermination()
 Fork/Join framework	Work stealing, ForkJoinPool, parallel task execution
 
@@ -287,6 +301,553 @@ Thread Creation & Execution Mechanisms:
 
 
 ========================================================================================================================
+Thread lifecycle
+========================================================================================================================
+
+
+- When you create a thread manually in Java (new Thread()), it moves through six distinct states defined in the Thread.State enum: 
+	- NEW
+	- RUNNABLE
+	- BLOCKED
+	- WAITING
+	- TIMED_WAITING
+	- TERMINATED
+
+------------------------------------------------------------
+NEW
+------------------------------------------------------------
+
+- When you have created the thread object (Thread t = new Thread(task);), but you have not called t.start() yet.
+- It is just an ordinary Java object in memory; no OS thread has been allocated yet.
+
+------------------------------------------------------------
+RUNNABLE
+------------------------------------------------------------
+
+- When you call t.start().
+- The thread is either actively executing on a CPU core or sitting in the OS thread scheduler's ready queue waiting for CPU time.
+- Java treats both "ready to run" and "actively running" as RUNNABLE.
+
+------------------------------------------------------------
+BLOCKED
+------------------------------------------------------------
+
+- When the thread tries to enter a synchronized block or method, but another thread currently holds that object's monitor lock.
+- The thread pauses until the other thread exits the synchronized block and releases the lock.
+
+------------------------------------------------------------
+WAITING
+------------------------------------------------------------
+
+- When the thread pauses indefinitely until another thread explicitly wakes it up.
+- Calling object.wait(), otherThread.join(), or LockSupport.park() without a timeout.
+- Another thread calls object.notify(), object.notifyAll(), or the joined thread finishes executing.
+
+------------------------------------------------------------
+TIMED_WAITING
+------------------------------------------------------------
+
+- When the thread pauses for a specific amount of time.
+- Calling Thread.sleep(millis), object.wait(timeout), or otherThread.join(millis).
+
+------------------------------------------------------------
+TERMINATED
+------------------------------------------------------------
+
+- When the run() method finishes normally or exits abruptly due to an uncaught exception.
+- The thread is dead and cannot be restarted. Calling t.start() a second time throws an IllegalThreadStateException.
+
+
+
+
+
+------------------------------------------------------------
+Thread.sleep()
+------------------------------------------------------------
+
+- This tells the currently executing thread to pause execution for approximately given milli seconds.
+- It does not guarantee that execution resumes at exactly specified milli seconds. The scheduler determines when it runs again.
+- It does not release any locks the thread owns.
+
+Example:
+
+synchronized (account) {
+    Thread.sleep(3000);
+}
+
+- Even while sleeping, the thread continues to own account's intrinsic lock.
+
+------------------------------------------------------------
+otherObject.join()
+------------------------------------------------------------
+
+- join() means the current thread waits until the specified thread completes.
+- join() does not pause the target thread. It pauses the thread that calls join().
+
+------------------------------------------------------------
+LockSupport.park()
+------------------------------------------------------------
+
+- This is a lower-level thread parking mechanism provided by Java.
+- It means, "Pause this thread until it is permitted to continue".
+
+
+========================================================================================================================
+Thread interruption
+========================================================================================================================
+
+- We often need to stop a task before it naturally completes.
+- For example:
+	- An API request is cancelled by the client.
+	- A background task is no longer required.
+	- An application is shutting down.
+	- A task is taking too long and needs cancellation.
+
+- Java has a Thread.stop() method, but it is deprecated and unsafe.
+- Because, stopping a compound operation halfway could leave the shared data inconsistent. We need a safer mechanism
+
+
+
+interrupt(), isInterrupted(), InterruptedException, cooperative cancellation
+
+
+
+Thread worker = new Thread(() -> {
+    // Keep running until interrupted
+    while (!Thread.currentThread().isInterrupted()) {
+        try {
+            // Perform work or blocking operations
+            Thread.sleep(1000);
+        } catch (InterruptedException e) {
+            // sleep() clears the interrupt flag, so restore it and exit
+            Thread.currentThread().interrupt();
+            break;
+        }
+    }
+    // Perform cleanup here before exiting
+});
+
+worker.start();
+// Later, signal the thread to stop:
+worker.interrupt();
+
+
+===============================================================================================================================================================================
+Phase 2 — Concurrency problems and thread safety
+===============================================================================================================================================================================
+
+========================================================================================================================
+volatile
+========================================================================================================================
+
+- Guarantees visibility and ordering
+
+
+Why volatile doesn't make compound operations atomic:
+
+
+========================================================================================================================
+synchronized
+========================================================================================================================
+
+- Every Java object has a built-in locking mechanism called intrinsic lock, also known as a monitor lock.
+- You acquire it using synchronized.
+
+
+Example:
+
+class SharedResource {
+
+    synchronized void methodA() {
+        System.out.println("Executing method A");
+    }
+
+    void methodB() {
+        synchronized (this) {
+            System.out.println("Executing method B");
+        }
+    }
+}
+
+
+- Both methods use the same intrinsic lock: this.
+- If Thread 1 enters methodA(), Thread 2 cannot enter methodA() or methodB() on the same object until Thread 1 releases the lock. Because both methods are synchronized
+- Intrinsic lock belongs to the object and not to the methods or individual blocks
+
+
+------------------------------------------------------------
+Reentrency
+------------------------------------------------------------
+
+- Reentrant means that a thread that already owns a lock can acquire the same lock again without getting blocked by itself.
+
+
+Example:
+
+class SharedResource {
+
+    synchronized void methodA() {
+        System.out.println("Inside method A");
+
+        methodB();
+    }
+
+    synchronized void methodB() {
+        System.out.println("Inside method B");
+    }
+}
+
+
+- Suppose Thread 1 calls methodA().
+- Execution:
+
+
+Thread 1
+Acquires lock — count 1
+Enters methodA().
+     |
+     V
+Thread 1
+Re-enters same lock — count 2
+Calls methodB(), which is also synchronized on the same object.
+     |
+     V
+Thread 1
+Releases one acquisition — count 1
+Exits methodB().
+     |
+     V
+Thread 1
+Releases final acquisition — count 0
+Exits methodA(). Lock becomes available.
+
+
+- If Java didn't support reentrant locks, Thread 1 would acquire the lock in methodA() and then block when it tried to enter methodB(), because it already owns that lock.
+- Both intrinsic locks and ReentrantLock are reentrant.
+
+
+========================================================================================================================
+Atomic variables
+========================================================================================================================
+
+
+
+
+
+
+========================================================================================================================
+Java Memory Model / JMM
+========================================================================================================================
+
+- It defines the rules for how multiple threads interact with shared data in memory.
+
+
+For Example:
+
+class SharedData {
+    int count = 0;
+}
+
+public class Main {
+    public static void main(String[] args) {
+        SharedData data = new SharedData();
+
+        Thread t1 = new Thread(() -> { // Thread 1 writes 10 into count
+            data.count = 10;
+        });
+
+        Thread t2 = new Thread(() -> { // Thread 2 reads count
+            System.out.println(data.count);
+        });
+
+        t1.start();
+        t2.start();
+    }
+}
+
+
+- The expected result from Thread 2 is 10, but it could be 0 or 10.
+- Because, starting two threads doesn't automatically guarantee:
+	- The order in which their operations execute or
+	- The visibility of their changes to each other. 
+
+- This introduces three important concurrency problems: visibility, ordering, atomicity
+
+
+------------------------------------------------------------
+Why this happens:
+------------------------------------------------------------
+
+Compiler & CPU Reordering: 
+- The JIT compiler (which compiles bytecode into native instructions in the JVM Code Cache) and the CPU itself may reorder instructions to optimize execution speed.
+
+CPU Data Caching: 
+- For speed, each CPU core reads and writes shared variables (like `count`) in its own local data caches (L1d/L2) and registers rather than going straight to main RAM every time. 
+- Updates in Core 1's cache aren't immediately visible to Core 2.
+
+
+------------------------------------------------------------
+Core Concurrency Problems 
+------------------------------------------------------------
+
+Visibility: 
+- Will one thread see another thread's latest changes?
+
+Ordering: 
+- Can operations appear to execute in a different order from what the programmer wrote?
+
+Atomicity: 
+- Can a compound operation be interrupted or observed partially by another thread?
+
+
+- JMM defines the rules that govern these behaviours.
+
+
+------------------------------------------------------------
+Happens-before relationship
+------------------------------------------------------------
+
+- Guarantees Visibility and Ordering
+
+------------------------------------------------------------
+Safe publication
+------------------------------------------------------------
+
+
+------------------------------------------------------------
+Memory barriers
+------------------------------------------------------------
+
+
+------------------------------------------------------------
+JMM Rules (JSR-133):
+------------------------------------------------------------
+
+1. Program Order Rule: Each action in a single thread happens-before every subsequent action in that same thread (as-if-serial).
+2. Monitor Lock Rule: An unlock on a monitor (synchronized exit) happens-before every subsequent lock on that same monitor.
+3. Volatile Variable Rule: A write to a volatile field happens-before every subsequent read of that same volatile field.
+4. Thread Start Rule: A call to Thread.start() happens-before any action inside the started thread.
+5. Thread Termination Rule: Any action in a thread happens-before another thread detects that it has terminated (via Thread.join() or isAlive()).
+6. Interruption Rule: A thread calling interrupt() on another thread happens-before the interrupted thread detects the interrupt.
+7. Finalizer Rule: The end of an object's constructor happens-before the start of its finalize() method.
+8. Transitivity: If action A happens-before B, and B happens-before C, then A happens-before C.
+9. final Field Freeze Rule: Properly constructed final fields are guaranteed to be visible to all threads once the constructor finishes, even without volatile or synchronized (provided this doesn't escape during construction).
+
+
+===============================================================================================================================================================================
+Phase 3 — Advanced synchronization mechanisms
+===============================================================================================================================================================================
+
+========================================================================================================================
+wait(), notify(), notifyAll()
+========================================================================================================================
+
+------------------------------------------------------------
+object.wait()
+------------------------------------------------------------
+
+- It tells the current thread "I will wait until another thread signals me that I may continue."
+- wait() releases the object's intrinsic lock while waiting.
+
+------------------------------------------------------------
+object.notify()
+------------------------------------------------------------
+
+
+
+------------------------------------------------------------
+object.notifyAll()
+------------------------------------------------------------
+
+
+
+========================================================================================================================
+Explicit locks
+========================================================================================================================
+
+------------------------------------------------------------
+ReentrantLock
+------------------------------------------------------------
+
+- It is an explicit lock implementation provided by Java's concurrency API.
+- Java provides ReentrantLock through: java.util.concurrent.locks.ReentrantLock
+
+
+Example:
+
+class SharedResource {
+
+    private final ReentrantLock lock = new ReentrantLock();
+
+    void methodA() {
+
+        lock.lock();
+
+        try {
+            System.out.println("Executing method A");
+        } finally {
+            lock.unlock();
+        }
+    }
+}
+
+
+- Here, unlike synchronized, you explicitly acquire and release the lock.
+- The finally block is important because forgetting unlock() can leave other threads waiting indefinitely.
+
+
+------------------------------------------------------------
+Why use ReentrantLock?
+------------------------------------------------------------
+
+tryLock():
+
+- You want to acquire a lock only if it is immediately available. Otherwise, you want to do something else.
+- With synchronized, you cannot directly achieve this.
+- With ReentrantLock:
+
+
+ReentrantLock lock = new ReentrantLock();
+
+if (lock.tryLock()) {
+
+    try {
+        System.out.println("Lock acquired");
+        // Perform operation
+
+    } finally {
+        lock.unlock();
+    }
+
+} else {
+    System.out.println("Lock unavailable, do something else");
+}
+
+
+- You can also specify a timeout:
+
+
+if (lock.tryLock(2, TimeUnit.SECONDS)) {
+    try {
+        // Perform operation
+    } finally {
+        lock.unlock();
+    }
+}
+
+
+- This is useful in situations where you don't want a thread waiting indefinitely for a resource.
+
+------------------------------------------------------------
+Fairness
+------------------------------------------------------------
+
+- Threads acquire the lock approximately in the order they requested it.
+- Imagine three threads trying to acquire the same lock: While A owns the lock, B and C must wait.
+
+
+Non-fair lock (default):
+
+ReentrantLock lock = new ReentrantLock();
+
+- When Thread A releases the lock, Java does not guarantee that the longest-waiting thread gets it next.
+
+
+Fair lock:
+
+ReentrantLock lock = new ReentrantLock(true);
+
+- Here, true requests a fair locking policy.
+- Threads waiting for the lock are generally given access in the order they requested it.
+
+
+===============================================================================================================================================================================
+Phase 4 — Thread pools and task management
+===============================================================================================================================================================================
+
+========================================================================================================================
+Executor framework:
+========================================================================================================================
+
+- The Executor Framework is a high-level API designed to separate task submission from thread management, eliminating the need to manually create, start, and destroy Thread objects.
+- In traditional Java, doing new Thread(runnable).start() for every task is expensive and dangerous—if 10,000 requests arrive at once.
+- your application will spawn 10,000 OS threads and crash with an OutOfMemoryError
+- The Executor Framework solves this with thread pools by decoupling what code needs to run from how and when it runs.
+
+------------------------------------------------------------
+Core Components:
+------------------------------------------------------------
+
+Executor (Base Interface): 
+
+- Has a single method, execute(Runnable command), which runs a task asynchronously without returning a result.
+
+Example:
+
+Executor e = (runnableTask) -> {
+	Thread t = new Thread(runnableTask);
+	t.start();
+};
+
+Runnable runnableTask = () -> {
+	try {
+		Thread.sleep(3000);
+		System.out.println(Thread.currentThread().getName() + " started");
+	} catch (InterruptedException e1) {
+		// TODO Auto-generated catch block
+		e1.printStackTrace();
+	}
+};
+
+e.execute(task);
+
+
+
+
+ExecutorService (Main Interface): 
+
+- Extends Executor to add lifecycle management (shutting down the pool) and the ability to track task progress and return results.
+
+
+
+ScheduledExecutorService (Sub-interface): 
+
+- Extends ExecutorService to run tasks after a delay or periodically (like a background cron job).
+
+
+
+ThreadPoolExecutor (Core Implementation): 
+
+- Implements ExecutorService; The actual engine behind most thread pools. It manages a queue of waiting tasks and a pool of reusable worker threads.
+
+
+
+Executors (Factory Utility Class): 
+
+- Provides convenient static helper methods to create pre-configured thread pools in one line of code.
+
+
+
+
+Factory Method				How It Works					Best Used For
+----------------------------------------------------------------------------------------------------------------------------------------------------
+newFixedThreadPool(n)			Keeps a fixed number (n) of threads alive. 	Predictable workloads where you want to cap CPU/memory usage.
+					Extra tasks wait in an unbounded queue.
+
+newCachedThreadPool()			Creates new threads as needed and reuses	Short-lived, lightweight asynchronous tasks with bursty traffic.
+					idle ones (terminates threads idle for 60s).
+
+newSingleThreadExecutor()		Uses a single worker thread to execute tasks 	Tasks that must run one at a time without race conditions.
+					sequentially in exact queue order.
+
+newScheduledThreadPool(n)		Runs tasks after a given delay or at fixed 	Periodic cleanup jobs, heartbeats, or polling.
+					intervals.
+
+newVirtualThreadPerTaskExecutor() 	Spawns a lightweight virtual thread for 	High-throughput I/O workloads (database calls, REST API requests).
+					every task without pooling.
+
+
+========================================================================================================================
 Callable & Future
 ========================================================================================================================
 
@@ -440,563 +1001,9 @@ try {
 }
 
 
-
-========================================================================================================================
-Thread lifecycle
-========================================================================================================================
-
-
-- When you create a thread manually in Java (new Thread()), it moves through six distinct states defined in the Thread.State enum: 
-	- NEW
-	- RUNNABLE
-	- BLOCKED
-	- WAITING
-	- TIMED_WAITING
-	- TERMINATED
-
-------------------------------------------------------------
-NEW
-------------------------------------------------------------
-
-- When you have created the thread object (Thread t = new Thread(task);), but you have not called t.start() yet.
-- It is just an ordinary Java object in memory; no OS thread has been allocated yet.
-
-------------------------------------------------------------
-RUNNABLE
-------------------------------------------------------------
-
-- When you call t.start().
-- The thread is either actively executing on a CPU core or sitting in the OS thread scheduler's ready queue waiting for CPU time.
-- Java treats both "ready to run" and "actively running" as RUNNABLE.
-
-------------------------------------------------------------
-BLOCKED
-------------------------------------------------------------
-
-- When the thread tries to enter a synchronized block or method, but another thread currently holds that object's monitor lock.
-- The thread pauses until the other thread exits the synchronized block and releases the lock.
-
-------------------------------------------------------------
-WAITING
-------------------------------------------------------------
-
-- When the thread pauses indefinitely until another thread explicitly wakes it up.
-- Calling object.wait(), otherThread.join(), or LockSupport.park() without a timeout.
-- Another thread calls object.notify(), object.notifyAll(), or the joined thread finishes executing.
-
-------------------------------------------------------------
-TIMED_WAITING
-------------------------------------------------------------
-
-- When the thread pauses for a specific amount of time.
-- Calling Thread.sleep(millis), object.wait(timeout), or otherThread.join(millis).
-
-------------------------------------------------------------
-TERMINATED
-------------------------------------------------------------
-
-- When the run() method finishes normally or exits abruptly due to an uncaught exception.
-- The thread is dead and cannot be restarted. Calling t.start() a second time throws an IllegalThreadStateException.
-
-------------------------------------------------------------
-Thread.sleep()
-------------------------------------------------------------
-
-- This tells the currently executing thread to pause execution for approximately given milli seconds.
-- It does not guarantee that execution resumes at exactly specified milli seconds. The scheduler determines when it runs again.
-- It does not release any locks the thread owns.
-
-Example:
-
-synchronized (account) {
-    Thread.sleep(3000);
-}
-
-- Even while sleeping, the thread continues to own account's intrinsic lock.
-
-------------------------------------------------------------
-object.wait()
-------------------------------------------------------------
-
-- It tells the current thread "I will wait until another thread signals me that I may continue."
-- wait() releases the object's intrinsic lock while waiting.
-
-------------------------------------------------------------
-otherObject.join()
-------------------------------------------------------------
-
-- join() means the current thread waits until the specified thread completes.
-- join() does not pause the target thread. It pauses the thread that calls join().
-
-------------------------------------------------------------
-LockSupport.park()
-------------------------------------------------------------
-
-- This is a lower-level thread parking mechanism provided by Java.
-- It means, "Pause this thread until it is permitted to continue".
-
-
-========================================================================================================================
-Thread interruption
-========================================================================================================================
-
-interrupt(), isInterrupted(), InterruptedException, cooperative cancellation
-
-
-
-Thread worker = new Thread(() -> {
-    // Keep running until interrupted
-    while (!Thread.currentThread().isInterrupted()) {
-        try {
-            // Perform work or blocking operations
-            Thread.sleep(1000);
-        } catch (InterruptedException e) {
-            // sleep() clears the interrupt flag, so restore it and exit
-            Thread.currentThread().interrupt();
-            break;
-        }
-    }
-    // Perform cleanup here before exiting
-});
-
-worker.start();
-// Later, signal the thread to stop:
-worker.interrupt();
-
-
-===============================================================================================================================================================================
-Phase 2 — Concurrency problems and thread safety
-===============================================================================================================================================================================
-
-Topic			Subtopics
-------------------------------------------------------------------
-Shared state		Local variables, instance variables, static variables, object sharing
-Race conditions		How concurrent execution causes unpredictable results
-Critical sections	Identifying code that accesses shared mutable state
-Thread safety		What makes an object thread-safe; statelessness and immutability
-volatile		Visibility, ordering guarantees, and why it doesn't make compound operations atomic
-Synchronization		Why concurrent access needs coordination
-synchronized		Intrinsic locks, mutual exclusion, visibility, reentrancy
-Atomic variables	AtomicInteger, AtomicLong, AtomicReference, CAS
-Java Memory Model (JMM)	Visibility, atomicity, ordering, happens-before relationship, safe publication
-
-
-
-========================================================================================================================
-volatile
-========================================================================================================================
-
-- Guarantees visibility and ordering
-
-
-========================================================================================================================
-synchronized
-========================================================================================================================
-
-- Every Java object has a built-in locking mechanism called intrinsic lock, also known as a monitor lock.
-- You acquire it using synchronized.
-
-
-Example:
-
-class SharedResource {
-
-    synchronized void methodA() {
-        System.out.println("Executing method A");
-    }
-
-    void methodB() {
-        synchronized (this) {
-            System.out.println("Executing method B");
-        }
-    }
-}
-
-
-- Both methods use the same intrinsic lock: this.
-- If Thread 1 enters methodA(), Thread 2 cannot enter methodA() or methodB() on the same object until Thread 1 releases the lock. Because both methods are synchronized
-- Intrinsic lock belongs to the object and not to the methods or individual blocks
-
-
-------------------------------------------------------------
-Reentrency
-------------------------------------------------------------
-
-- Reentrant means that a thread that already owns a lock can acquire the same lock again without getting blocked by itself.
-
-
-Example:
-
-class SharedResource {
-
-    synchronized void methodA() {
-        System.out.println("Inside method A");
-
-        methodB();
-    }
-
-    synchronized void methodB() {
-        System.out.println("Inside method B");
-    }
-}
-
-
-- Suppose Thread 1 calls methodA().
-- Execution:
-
-
-Thread 1
-Acquires lock — count 1
-Enters methodA().
-     |
-     V
-Thread 1
-Re-enters same lock — count 2
-Calls methodB(), which is also synchronized on the same object.
-     |
-     V
-Thread 1
-Releases one acquisition — count 1
-Exits methodB().
-     |
-     V
-Thread 1
-Releases final acquisition — count 0
-Exits methodA(). Lock becomes available.
-
-
-- If Java didn't support reentrant locks, Thread 1 would acquire the lock in methodA() and then block when it tried to enter methodB(), because it already owns that lock.
-- Both intrinsic locks and ReentrantLock are reentrant.
-
-
-========================================================================================================================
-atomic variables
-========================================================================================================================
-
-
-
-
-
-
-========================================================================================================================
-Java Memory Model / JMM
-========================================================================================================================
-
-- It defines the rules for how multiple threads interact with shared data in memory.
-
-
-For Example:
-
-class SharedData {
-    int count = 0;
-}
-
-public class Main {
-    public static void main(String[] args) {
-        SharedData data = new SharedData();
-
-        Thread t1 = new Thread(() -> { // Thread 1 writes 10 into count
-            data.count = 10;
-        });
-
-        Thread t2 = new Thread(() -> { // Thread 2 reads count
-            System.out.println(data.count);
-        });
-
-        t1.start();
-        t2.start();
-    }
-}
-
-
-- The expected result from Thread 2 is 10, but it could be 0 or 10.
-- Because, starting two threads doesn't automatically guarantee:
-	- The order in which their operations execute or
-	- The visibility of their changes to each other. 
-
-- This introduces three important concurrency problems: visibility, ordering, atomicity
-
-
-------------------------------------------------------------
-Why this happens:
-------------------------------------------------------------
-
-Compiler & CPU Reordering: 
-- The JIT compiler (which compiles bytecode into native instructions in the JVM Code Cache) and the CPU itself may reorder instructions to optimize execution speed.
-
-CPU Data Caching: 
-- For speed, each CPU core reads and writes shared variables (like `count`) in its own local data caches (L1d/L2) and registers rather than going straight to main RAM every time. 
-- Updates in Core 1's cache aren't immediately visible to Core 2.
-
-
-========================================================================================================================
-Core Concurrency Problems 
-========================================================================================================================
-
-Visibility: 
-- Will one thread see another thread's latest changes?
-
-Ordering: 
-- Can operations appear to execute in a different order from what the programmer wrote?
-
-Atomicity: 
-- Can a compound operation be interrupted or observed partially by another thread?
-
-
-- JMM defines the rules that govern these behaviours.
-
-
-------------------------------------------------------------
-Happens-before relationship
-------------------------------------------------------------
-
-- Guarantees Visibility and Ordering
-
-------------------------------------------------------------
-Safe publication
-------------------------------------------------------------
-
-
-------------------------------------------------------------
-Memory barriers
-------------------------------------------------------------
-
-
-------------------------------------------------------------
-JMM Rules (JSR-133):
-------------------------------------------------------------
-
-1. Program Order Rule: Each action in a single thread happens-before every subsequent action in that same thread (as-if-serial).
-2. Monitor Lock Rule: An unlock on a monitor (synchronized exit) happens-before every subsequent lock on that same monitor.
-3. Volatile Variable Rule: A write to a volatile field happens-before every subsequent read of that same volatile field.
-4. Thread Start Rule: A call to Thread.start() happens-before any action inside the started thread.
-5. Thread Termination Rule: Any action in a thread happens-before another thread detects that it has terminated (via Thread.join() or isAlive()).
-6. Interruption Rule: A thread calling interrupt() on another thread happens-before the interrupted thread detects the interrupt.
-7. Finalizer Rule: The end of an object's constructor happens-before the start of its finalize() method.
-8. Transitivity: If action A happens-before B, and B happens-before C, then A happens-before C.
-9. final Field Freeze Rule: Properly constructed final fields are guaranteed to be visible to all threads once the constructor finishes, even without volatile or synchronized (provided this doesn't escape during construction).
-
-
-===============================================================================================================================================================================
-Phase 3 — Advanced synchronization mechanisms
-===============================================================================================================================================================================
-
-Topic				Subtopics
-------------------------------------------------------------------
-wait(), notify(), notifyAll()	Inter-thread communication and monitor coordination
-Explicit locks			Lock, ReentrantLock, tryLock(), fairness, lock release
-Conditions			Condition, await(), signal(), signalAll()
-Deadlocks			Conditions, prevention, detection, and troubleshooting
-Other concurrency problems	Starvation, livelock, contention
-
-========================================================================================================================
-Explicit locks
-========================================================================================================================
-
-------------------------------------------------------------
-ReentrantLock
-------------------------------------------------------------
-
-- It is an explicit lock implementation provided by Java's concurrency API.
-- Java provides ReentrantLock through: java.util.concurrent.locks.ReentrantLock
-
-
-Example:
-
-class SharedResource {
-
-    private final ReentrantLock lock = new ReentrantLock();
-
-    void methodA() {
-
-        lock.lock();
-
-        try {
-            System.out.println("Executing method A");
-        } finally {
-            lock.unlock();
-        }
-    }
-}
-
-
-- Here, unlike synchronized, you explicitly acquire and release the lock.
-- The finally block is important because forgetting unlock() can leave other threads waiting indefinitely.
-
-
-------------------------------------------------------------
-Why use ReentrantLock?
-------------------------------------------------------------
-
-tryLock():
-
-- You want to acquire a lock only if it is immediately available. Otherwise, you want to do something else.
-- With synchronized, you cannot directly achieve this.
-- With ReentrantLock:
-
-
-ReentrantLock lock = new ReentrantLock();
-
-if (lock.tryLock()) {
-
-    try {
-        System.out.println("Lock acquired");
-        // Perform operation
-
-    } finally {
-        lock.unlock();
-    }
-
-} else {
-    System.out.println("Lock unavailable, do something else");
-}
-
-
-- You can also specify a timeout:
-
-
-if (lock.tryLock(2, TimeUnit.SECONDS)) {
-    try {
-        // Perform operation
-    } finally {
-        lock.unlock();
-    }
-}
-
-
-- This is useful in situations where you don't want a thread waiting indefinitely for a resource.
-
-------------------------------------------------------------
-Fairness
-------------------------------------------------------------
-
-- Threads acquire the lock approximately in the order they requested it.
-- Imagine three threads trying to acquire the same lock: While A owns the lock, B and C must wait.
-
-
-Non-fair lock (default):
-
-ReentrantLock lock = new ReentrantLock();
-
-- When Thread A releases the lock, Java does not guarantee that the longest-waiting thread gets it next.
-
-
-Fair lock:
-
-ReentrantLock lock = new ReentrantLock(true);
-
-- Here, true requests a fair locking policy.
-- Threads waiting for the lock are generally given access in the order they requested it.
-
-
-===============================================================================================================================================================================
-Phase 4 — Thread pools and task management
-===============================================================================================================================================================================
-
-Topic			Subtopics
-------------------------------------------------------------------
-Executor framework	Executor, ExecutorService, ScheduledExecutorService
-Thread pools		Core pool size, maximum pool size, queue capacity, worker threads
-Task rejection		Rejection policies and handling overload
-Future			Result retrieval, cancellation, timeout, exception handling
-Executor lifecycle	shutdown(), shutdownNow(), awaitTermination()
-Fork/Join framework	Work stealing, ForkJoinPool, parallel task execution
-
-
-========================================================================================================================
-Executor framework:
-========================================================================================================================
-
-- The Executor Framework is a high-level API designed to separate task submission from thread management, eliminating the need to manually create, start, and destroy Thread objects.
-- In traditional Java, doing new Thread(runnable).start() for every task is expensive and dangerous—if 10,000 requests arrive at once.
-- your application will spawn 10,000 OS threads and crash with an OutOfMemoryError
-- The Executor Framework solves this with thread pools by decoupling what code needs to run from how and when it runs.
-
-------------------------------------------------------------
-Core Components:
-------------------------------------------------------------
-
-Executor (Base Interface): 
-
-- Has a single method, execute(Runnable command), which runs a task asynchronously without returning a result.
-
-Example:
-
-Executor e = (runnableTask) -> {
-	Thread t = new Thread(runnableTask);
-	t.start();
-};
-
-Runnable runnableTask = () -> {
-	try {
-		Thread.sleep(3000);
-		System.out.println(Thread.currentThread().getName() + " started");
-	} catch (InterruptedException e1) {
-		// TODO Auto-generated catch block
-		e1.printStackTrace();
-	}
-};
-
-e.execute(task);
-
-
-
-
-ExecutorService (Main Interface): 
-
-- Extends Executor to add lifecycle management (shutting down the pool) and the ability to track task progress and return results.
-
-
-
-ScheduledExecutorService (Sub-interface): 
-
-- Extends ExecutorService to run tasks after a delay or periodically (like a background cron job).
-
-
-
-ThreadPoolExecutor (Core Implementation): 
-
-- Implements ExecutorService; The actual engine behind most thread pools. It manages a queue of waiting tasks and a pool of reusable worker threads.
-
-
-
-Executors (Factory Utility Class): 
-
-- Provides convenient static helper methods to create pre-configured thread pools in one line of code.
-
-
-
-
-Factory Method				How It Works					Best Used For
-----------------------------------------------------------------------------------------------------------------------------------------------------
-newFixedThreadPool(n)			Keeps a fixed number (n) of threads alive. 	Predictable workloads where you want to cap CPU/memory usage.
-					Extra tasks wait in an unbounded queue.
-
-newCachedThreadPool()			Creates new threads as needed and reuses	Short-lived, lightweight asynchronous tasks with bursty traffic.
-					idle ones (terminates threads idle for 60s).
-
-newSingleThreadExecutor()		Uses a single worker thread to execute tasks 	Tasks that must run one at a time without race conditions.
-					sequentially in exact queue order.
-
-newScheduledThreadPool(n)		Runs tasks after a given delay or at fixed 	Periodic cleanup jobs, heartbeats, or polling.
-					intervals.
-
-newVirtualThreadPerTaskExecutor() 	Spawns a lightweight virtual thread for 	High-throughput I/O workloads (database calls, REST API requests).
-					every task without pooling.
-
-
 ===============================================================================================================================================================================
 Phase 5 — Asynchronous programming
 ===============================================================================================================================================================================
-
-Topic				Subtopics
-------------------------------------------------------------------
-CompletableFuture fundamentals	supplyAsync(), runAsync(), execution
-Composition			thenApply(), thenAccept(), thenRun()
-Combining tasks			thenCompose(), thenCombine(), allOf(), anyOf()
-Error handling			exceptionally(), handle(), whenComplete()
-Execution control		Default vs custom executors, blocking operations, timeouts
-
 
 Why CompletableFuture?:
 
@@ -1012,23 +1019,6 @@ Avoid blocking while waiting for each result.
 Phase 6 — Concurrent utilities and collections
 ===============================================================================================================================================================================
 
-Topic			Subtopics
-------------------------------------------------------------------
-ConcurrentHashMap	Internal behavior, concurrent reads/writes, atomic operations
-BlockingQueue		Producer-consumer pattern
-CopyOnWriteArrayList	Read-heavy workloads and copy-on-write behavior
-Concurrent collections	ConcurrentLinkedQueue, concurrent sets, etc.
-Synchronizers		CountDownLatch, CyclicBarrier, Semaphore, Phaser
-
 ===============================================================================================================================================================================
 Phase 7 — Advanced Java concurrency and production concepts
 ===============================================================================================================================================================================
-
-Topic				Subtopics
-------------------------------------------------------------------
-ThreadLocal			Thread-specific values, thread pool reuse, cleanup
-Thread safety patterns		Immutability, confinement, safe publication
-Virtual threads (Java 21)	Platform vs virtual threads, scalability, pinning, appropriate use cases
-Parallel streams		Parallel execution, ForkJoinPool, common pool considerations
-Thread debugging		Thread dumps, deadlock detection, blocked threads, pool exhaustion
-Production concurrency		Request processing, database connection pools, external API calls, resource limits
