@@ -585,6 +585,7 @@ Troubleshooting
 
 - GC Logs
 - Heap dumps
+- Thread dumps
 - Memory leaks
 - Excessive GC
 - OutOfMemoryError

@@ -30,8 +30,6 @@ Thread and Runnable	Creating, starting, and executing threads; start() vs run()
 Thread lifecycle	New, Runnable, Blocked, Waiting, Timed Waiting, Terminated
 Thread interruption	interrupt(), isInterrupted(), InterruptedException, cooperative cancellation
 
-Thread interruption	interrupt(), isInterrupted(), InterruptedException, cooperative cancellation
-
 
 
 Concurrency problems and thread safety:
@@ -41,16 +39,15 @@ Shared state		Local variables, instance variables, static variables, object shar
 Race conditions		How concurrent execution causes unpredictable results
 Critical sections	Identifying code that accesses shared mutable state
 Thread safety		What makes an object thread-safe; statelessness and immutability
+Java Memory Model (JMM)	Visibility, atomicity, ordering, happens-before relationship, safe publication, memory barriers
 volatile		Visibility, ordering guarantees, and why it doesn't make compound operations atomic
 Synchronization		Why concurrent access needs coordination
 synchronized		Intrinsic locks, mutual exclusion, visibility, reentrancy
 Atomic variables	AtomicInteger, AtomicLong, AtomicReference, CAS
-Java Memory Model (JMM)	Visibility, atomicity, ordering, happens-before relationship, safe publication, memory barriers
 
-why volatile doesn't make compound operations atomic
-Atomic variables	AtomicInteger, AtomicLong, AtomicReference, CAS
 memory barriers
 safe publication
+Atomic variables	AtomicInteger, AtomicLong, AtomicReference, CAS
 
 
 
@@ -81,6 +78,7 @@ Executor lifecycle	shutdown(), shutdownNow(), awaitTermination()
 Fork/Join framework	Work stealing, ForkJoinPool, parallel task execution
 
 
+
 Asynchronous programming:
 Topic				Subtopics
 ------------------------------------------------------------------
@@ -91,6 +89,7 @@ Error handling			exceptionally(), handle(), whenComplete()
 Execution control		Default vs custom executors, blocking operations, timeouts
 
 
+
 Concurrent utilities and collections:
 Topic			Subtopics
 ------------------------------------------------------------------
@@ -99,6 +98,7 @@ BlockingQueue		Producer-consumer pattern
 CopyOnWriteArrayList	Read-heavy workloads and copy-on-write behavior
 Concurrent collections	ConcurrentLinkedQueue, concurrent sets, etc.
 Synchronizers		CountDownLatch, CyclicBarrier, Semaphore, Phaser
+
 
 
 Advanced Java concurrency and production concepts:
@@ -384,6 +384,13 @@ otherObject.join()
 - join() means the current thread waits until the specified thread completes.
 - join() does not pause the target thread. It pauses the thread that calls join().
 
+Example:
+
+public static void main(String[] args) throws Exception{
+	.....
+	t1.join(); // main thread waits until t1 completes
+}	
+
 ------------------------------------------------------------
 LockSupport.park()
 ------------------------------------------------------------
@@ -405,21 +412,42 @@ Thread interruption
 
 - Java has a Thread.stop() method, but it is deprecated and unsafe.
 - Because, stopping a compound operation halfway could leave the shared data inconsistent. We need a safer mechanism
+- Interruption is a cooperative cancellation mechanism where one thread requests another thread to stop its current work.
+- It is a request, not a command that forcibly terminates the thread.
+- Java provides three important methods:
+
+interrupt()           - Sends an interruption request
+isInterrupted()       - Checks whether a thread has been interrupted
+Thread.interrupted()  - Checks the current thread's interrupt status and clears it
 
 
+- interrupt() flips a boolean flag (interrupt status) and wakes the thread up if it is paused.
+- Your code controls when to stop the thread by checking isInterrupted() or catching InterruptedException at safe checkpoints
 
-interrupt(), isInterrupted(), InterruptedException, cooperative cancellation
+
+------------------------------------------------------------
+When the thread is WAITING or TIMED_WAITING:
+------------------------------------------------------------
+
+- If interrupt() is called when the thread is paused inside methods like Thread.sleep(), Object.wait(), or Thread.join(), the JVM:
+	- Immediately wakes the thread up.
+	- Throws an InterruptedException.
+	- Clears the internal interrupt flag (resets it to false)
 
 
+Example:
 
 Thread worker = new Thread(() -> {
     // Keep running until interrupted
     while (!Thread.currentThread().isInterrupted()) {
         try {
             // Perform work or blocking operations
-            Thread.sleep(1000);
-        } catch (InterruptedException e) {
-            // sleep() clears the interrupt flag, so restore it and exit
+            System.out.println("Worker started");
+            Thread.sleep(10000);
+            System.out.println("Worker completed");
+
+        } catch (InterruptedException e) {   // Worker exits the sleep early and executes the catch block.
+            // InterruptedException) clears the interrupt flag, so restore it and exit
             Thread.currentThread().interrupt();
             break;
         }
@@ -428,13 +456,208 @@ Thread worker = new Thread(() -> {
 });
 
 worker.start();
-// Later, signal the thread to stop:
+// Later, signal the thread to stop
+Thread.sleep(2000)
 worker.interrupt();
+
+
+------------------------------------------------------------
+When the thread is actively running (RUNNABLE)
+------------------------------------------------------------
+
+- If the thread is executing a loop, doing calculations, or handling normal logic, calling interrupt() simply flips the thread's internal interrupt status to true and keeps running.
+- In this case, isInterrupted() (or Thread.interrupted()) is required for the thread to notice the signal and stop itself.
+
+
+Example:
+
+Thread worker = new Thread(() -> {
+
+    while (!Thread.currentThread().isInterrupted()) {  // when it detects that interrupt status is true, it exits the loop.
+        System.out.println("Processing...");
+    }
+    System.out.println("Worker stopped");
+});
+
+worker.start();
+Thread.sleep(1000);
+worker.interrupt(); // Later, signal the thread to stop
+
+
+- Here, the worker doesn't receive an InterruptedException because it isn't in an interruptible blocking operation.
+
+
+------------------------------------------------------------
+isInterrupted() vs Thread.interrupted()
+------------------------------------------------------------
+
+Feature	                    isInterrupted()        Thread.interrupted()
+-----------------------------------------------------------------------
+Type                        Instance method        Static method
+Checks                      Specified thread       Current thread
+Clears interrupt status?    No                     Yes
+
+
+------------------------------------------------------------
+Production Example:
+------------------------------------------------------------
+
+ExecutorService executor = Executors.newSingleThreadExecutor();
+
+Future<?> future = executor.submit(() -> {
+    try {
+        while (!Thread.currentThread().isInterrupted()) {
+            generateReportChunk();
+        }
+    } catch (Exception e) {
+        // Handle processing failure
+    }
+});
+
+// User cancels report generation
+future.cancel(true);
+executor.shutdown();
+
+
+- future.cancel(true) requests cancellation and attempts to interrupt the executing worker thread.
+- The Future lets us monitor completion, cancel the task, and check its status.
 
 
 ===============================================================================================================================================================================
 Phase 2 — Concurrency problems and thread safety
 ===============================================================================================================================================================================
+
+
+========================================================================================================================
+Shared data
+========================================================================================================================
+
+Object sharing
+Mutable State - instance variables, static variables
+
+========================================================================================================================
+Race conditions
+========================================================================================================================
+
+
+
+========================================================================================================================
+Thread safety
+========================================================================================================================
+
+Statelessness
+Immutability
+
+========================================================================================================================
+Java Memory Model / JMM
+========================================================================================================================
+
+- It defines the rules for how multiple threads interact with shared data in memory.
+
+
+For Example:
+
+class SharedData {
+    int count = 0;          
+    boolean ready = false;
+}
+
+public class Main {
+    public static void main(String[] args) throws InterruptedException {
+        SharedData data = new SharedData();
+
+        // Thread 1: Writer & Incrementer
+        Thread t1 = new Thread(() -> {
+
+            data.count = 10;
+            data.ready = true;
+
+            // Compound Operation: read -> modify -> write
+            for (int i = 0; i < 1000; i++) {
+                data.count++; 
+            }
+        });
+
+        // Thread 2: Reader & Incrementer
+        Thread t2 = new Thread(() -> {
+
+            // 1. VISIBILITY PROBLEM:
+            while (!data.ready) {
+                // Busy-waiting (no synchronization)
+            }
+
+            // 2. ORDERING PROBLEM:
+            // Even when t2 sees 'ready == true', it might print 0 instead of 10+
+            System.out.println("Initial count seen by t2: " + data.count);
+
+            // 3. ATOMICITY PROBLEM:
+            for (int i = 0; i < 1000; i++) {
+                data.count++;
+            }
+        });
+
+        t1.start();
+        t2.start();
+
+        t1.join();
+        t2.join();
+
+        System.out.println("Final count: " + data.count);
+    }
+}
+
+
+- The while loop is expected to keep the Thread 2 waiting until Thread 1 flips the ready flag to true, but it could spin infinitely.
+- The expected data.count from Thread 2 is 10+, but it could be 0.
+- The expected final count is 10 + 1000 + 1000 = 2010, but it is often less than 2010
+- This introduces three important concurrency problems: visibility, ordering, atomicity
+
+
+------------------------------------------------------------
+Core Concurrency Problems 
+------------------------------------------------------------
+
+Visibility: 
+- One thread may not see another thread's latest changes
+- Because:
+	- For speed, each CPU core reads and writes shared variables (like `count`) in its own local data caches (L1d/L2) and registers rather than going straight to main RAM every time. 
+
+
+Ordering: 
+- Operations in a single thread may execute in a different order from what the programmer wrote
+- Because:
+	- To optimize execution speed of single-threaded programs, the JIT compiler and CPU hardware are allowed to reorder instructions—as long as the final result looks identical to a single thread (as-if-serial semantics)
+
+
+Atomicity: 
+- A compound operation can be interrupted or observed partially by another thread
+- Because:
+	- Another CPU core can run simultaneously and interleave its own instructions right in the middle of those steps.
+
+
+- JMM defines the rules that govern these behaviours.
+
+
+------------------------------------------------------------
+Happens-before relationship
+------------------------------------------------------------
+
+- It is a formal guarantee that if Action A happens-before Action B, then all memory changes made by Action A are visible to Action B, and Action A appears ordered before Action B.
+- Happens-before is about visibility and ordering guarantees, not wall-clock time. So, without a happens-before relationship, the JMM does not guarantee Action B will see Action A's changes 
+- Whenever you establish a happens-before relationship between two threads, the JVM inserts the required memory barriers under the hood to solve both problems at once
+
+
+------------------------------------------------------------
+Memory barriers
+------------------------------------------------------------
+
+
+
+------------------------------------------------------------
+Safe publication
+------------------------------------------------------------
+
+
 
 ========================================================================================================================
 volatile
@@ -445,6 +668,9 @@ volatile
 
 Why volatile doesn't make compound operations atomic:
 
+- volatile only guarantees visibility of individual reads and writes, but it does not combine multiple smaller operations into one indivisible operation.
+- That's why volatile does not make count++ atomic.
+ 
 
 ========================================================================================================================
 synchronized
@@ -535,93 +761,10 @@ Atomic variables
 
 
 
+
 ========================================================================================================================
-Java Memory Model / JMM
-========================================================================================================================
-
-- It defines the rules for how multiple threads interact with shared data in memory.
-
-
-For Example:
-
-class SharedData {
-    int count = 0;
-}
-
-public class Main {
-    public static void main(String[] args) {
-        SharedData data = new SharedData();
-
-        Thread t1 = new Thread(() -> { // Thread 1 writes 10 into count
-            data.count = 10;
-        });
-
-        Thread t2 = new Thread(() -> { // Thread 2 reads count
-            System.out.println(data.count);
-        });
-
-        t1.start();
-        t2.start();
-    }
-}
-
-
-- The expected result from Thread 2 is 10, but it could be 0 or 10.
-- Because, starting two threads doesn't automatically guarantee:
-	- The order in which their operations execute or
-	- The visibility of their changes to each other. 
-
-- This introduces three important concurrency problems: visibility, ordering, atomicity
-
-
-------------------------------------------------------------
-Why this happens:
-------------------------------------------------------------
-
-Compiler & CPU Reordering: 
-- The JIT compiler (which compiles bytecode into native instructions in the JVM Code Cache) and the CPU itself may reorder instructions to optimize execution speed.
-
-CPU Data Caching: 
-- For speed, each CPU core reads and writes shared variables (like `count`) in its own local data caches (L1d/L2) and registers rather than going straight to main RAM every time. 
-- Updates in Core 1's cache aren't immediately visible to Core 2.
-
-
-------------------------------------------------------------
-Core Concurrency Problems 
-------------------------------------------------------------
-
-Visibility: 
-- Will one thread see another thread's latest changes?
-
-Ordering: 
-- Can operations appear to execute in a different order from what the programmer wrote?
-
-Atomicity: 
-- Can a compound operation be interrupted or observed partially by another thread?
-
-
-- JMM defines the rules that govern these behaviours.
-
-
-------------------------------------------------------------
-Happens-before relationship
-------------------------------------------------------------
-
-- Guarantees Visibility and Ordering
-
-------------------------------------------------------------
-Safe publication
-------------------------------------------------------------
-
-
-------------------------------------------------------------
-Memory barriers
-------------------------------------------------------------
-
-
-------------------------------------------------------------
 JMM Rules (JSR-133):
-------------------------------------------------------------
+========================================================================================================================
 
 1. Program Order Rule: Each action in a single thread happens-before every subsequent action in that same thread (as-if-serial).
 2. Monitor Lock Rule: An unlock on a monitor (synchronized exit) happens-before every subsequent lock on that same monitor.
@@ -971,7 +1114,7 @@ submit() vs execute()
 
 
 executor.execute(runnable);
-Future<?> future = executor.submit(callable);
+Future<?> future = executor.submit(runnable/callable);
 
 
 execute()				submit()
