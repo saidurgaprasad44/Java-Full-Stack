@@ -45,8 +45,6 @@ Synchronization		Why concurrent access needs coordination
 synchronized		Intrinsic locks, mutual exclusion, visibility, reentrancy
 Atomic variables	AtomicInteger, AtomicLong, AtomicReference, CAS
 
-memory barriers
-safe publication
 Atomic variables	AtomicInteger, AtomicLong, AtomicReference, CAS
 
 
@@ -532,21 +530,112 @@ Phase 2 — Concurrency problems and thread safety
 Shared data
 ========================================================================================================================
 
-Object sharing
-Mutable State - instance variables, static variables
+- Java objects are often shared across multiple threads.
 
-========================================================================================================================
-Race conditions
-========================================================================================================================
+Example:
+
+class SharedData {
+	int count = 0;
+}
+
+class Main{
+	public static void main(String[] args) throws Exception {
+		SharedData data = new SharedData();
+
+		Thread t1 = new Thread(() -> {
+			data.count++;
+		};
+
+		Thread t2 = new Thread(() -> {
+			data.count++;
+		};
+
+		.......
+	}
+}
 
 
+- In Spring boot applications, most of the spring managed beans(objects) are singleton, so they are shared by multiple tomcat worker threads.
 
-========================================================================================================================
-Thread safety
-========================================================================================================================
+Example:
 
-Statelessness
-Immutability
+@RestController
+class UserController{
+	
+	UserService service;
+	
+	......
+}
+
+
+- Performing compound operations concurrently on such objects containing mutable state (non-final instance or static fields) can result in race conditions making them not thread safe.
+- Making the object stateless or immutable can avoid this problem.
+
+Example:
+
+class ImmutableObject extends Thread{
+	public final int count; // immutable state
+	private final String message; // immutable state
+	private final List<Integer> ints; // immutable state
+	
+	public ImmutableObject(int count, String message, List<Integer> ints) {
+		this.count=count;
+		this.message=message;
+		this.ints = Collections.unmodifiableList(ints);
+	}
+	
+	public ImmutableObject increaseCount() {  // non-atomic operation
+		return new ImmutableObject(count + 1, message, ints);
+	}
+	public ImmutableObject updateMessage(String suffix){ // non-atomic operation
+		return new ImmutableObject(count, message.concat(suffix), ints);
+	}
+	public ImmutableObject updateInts(int i) { // non-atomic operation
+		List<Integer> newInts = new ArrayList<>(ints);
+		newInts.add(i);
+		return new ImmutableObject(count, message, newInts);
+	}
+	
+	public int getCount() {
+		return count;
+	}
+	public String getMessage() {
+		return message;
+	}
+	public List<Integer> getInts(){
+		return ints;
+	}
+}
+
+
+- Records are also immutable objects
+- However, when the object must have mutable state, implementing appropriate concurrency control mechanisms like volatile is essential.
+
+
+------------------------------------------------------------
+Core Mechanisms:
+------------------------------------------------------------
+
+Pessimistic Locking: 
+- synchronized
+- ReentrantLock
+- ReadWriteLock
+
+Optimistic Concurrency:
+- AtomicInteger
+- AtomicReference (CAS)
+- @Version in JPA/DBs
+
+Safe Publication & Visibility:
+- volatile
+- final fields
+- thread-safe collections (ConcurrentHashMap)
+
+Confinement & Immutability:
+- record
+- immutable objects
+- ThreadLocal
+
 
 ========================================================================================================================
 Java Memory Model / JMM
@@ -648,14 +737,76 @@ Happens-before relationship
 
 
 ------------------------------------------------------------
-Memory barriers
-------------------------------------------------------------
-
-
-
-------------------------------------------------------------
 Safe publication
 ------------------------------------------------------------
+
+- Consider UserService:
+
+class UserService {
+    User user;
+
+    void createUser() { // compound operation
+        user = new User(101, "Sai");
+    }
+
+    void printUser() {
+        if (user != null) {
+            System.out.println(user.id);
+            System.out.println(user.name);
+        }
+    }
+}
+
+
+- Suppose two threads: Thread 1 & Thread 2
+- Thread 1 calls createUser()
+	- It allocates heap memory for User (default values: id = 0, name = null)
+	- Initializes fields inside that memory (id = 101, name = "Sai").
+	- Assigns the reference to the shared user variable.
+
+- Thread 2 reads the shared reference and accesses its fields.
+- Here, Thread 2 is not guaranteed to observe Thread 1's writes correctly
+- It might see user != null and reads user.id (0) and user.name (null) directly from the newly allocated heap space.
+- This is an unsafe publication scenario.
+- Safe publication establishes a happens-before relationship between initialization and access
+
+
+How can we safely publish an object?
+
+- Using volatile: 
+
+private volatile User user;
+
+
+- Using synchronized:
+
+class UserService {
+    private User user;
+
+    synchronized void createUser() {
+        user = new User(101, "Sai");
+    }
+
+    synchronized void printUser() {
+        if (user != null) {
+            System.out.println(user.id);
+            System.out.println(user.name);
+        }
+    }
+}
+
+
+- Using a static initializer:
+
+class UserConfig {
+    static final User USER = new User(101, "Sai");
+}
+
+
+- Using a final field:
+
+
+
 
 
 
@@ -753,10 +904,11 @@ Exits methodA(). Lock becomes available.
 
 
 ========================================================================================================================
-Atomic variables
+Atomic variables & AtomicReference
 ========================================================================================================================
 
-
+- Java provides atomic classes in java.util.concurrent.atomic.
+- Internally, atomic classes typically use a mechanism called CAS (Compare-And-Set).
 
 
 
