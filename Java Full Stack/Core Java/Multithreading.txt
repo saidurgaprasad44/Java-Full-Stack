@@ -39,7 +39,7 @@ Shared state		Local variables, instance variables, static variables, object shar
 Race conditions		How concurrent execution causes unpredictable results
 Critical sections	Identifying code that accesses shared mutable state
 Thread safety		What makes an object thread-safe; statelessness and immutability
-Java Memory Model (JMM)	Visibility, atomicity, ordering, happens-before relationship, safe publication, memory barriers
+Java Memory Model (JMM)	Visibility, atomicity, ordering, happens-before relationship, safe publication
 volatile		Visibility, ordering guarantees, and why it doesn't make compound operations atomic
 Synchronization		Why concurrent access needs coordination
 synchronized		Intrinsic locks, mutual exclusion, visibility, reentrancy
@@ -742,6 +742,16 @@ Safe publication
 
 - Consider UserService:
 
+class User {
+    int id;
+    String name;
+
+    User(int id, String name) {
+        this.id = id;
+        this.name = name;
+    }
+}
+
 class UserService {
     User user;
 
@@ -768,53 +778,75 @@ class UserService {
 - Here, Thread 2 is not guaranteed to observe Thread 1's writes correctly
 - It might see user != null and reads user.id (0) and user.name (null) directly from the newly allocated heap space.
 - This is an unsafe publication scenario.
-- Safe publication establishes a happens-before relationship between initialization and access
+- Safe publication establishes a happens-before relationship between initialization and access.
 
 
 How can we safely publish an object?
 
 - Using volatile: 
 
-private volatile User user;
+    private volatile User user;
+
 
 
 - Using synchronized:
 
-class UserService {
-    private User user;
+    class UserService {
+        private User user;
 
-    synchronized void createUser() {
-        user = new User(101, "Sai");
-    }
+        synchronized void createUser() {
+            user = new User(101, "Sai");
+        }
 
-    synchronized void printUser() {
-        if (user != null) {
-            System.out.println(user.id);
-            System.out.println(user.name);
+        synchronized void printUser() {
+            if (user != null) {
+                System.out.println(user.id);
+                System.out.println(user.name);
+            }
         }
     }
-}
+
 
 
 - Using a static initializer:
 
-class UserConfig {
-    static final User USER = new User(101, "Sai");
-}
+    class UserConfig {
+        static final User USER = new User(101, "Sai");
+    }
+
 
 
 - Using a final field:
+    - Java provides special visibility guarantees for properly constructed objects with final fields, provided the object does not escape during construction.
 
 
 
+Production Example: Spring Boot Singleton beans:
 
+    @Service
+    class UserService {
+
+        private UserConfig config;
+
+        @PostConstruct
+        public void initialize() {
+            config = new UserConfig();
+        }
+
+        public void process() {
+            config.execute();
+        }
+    }
+
+
+- Spring manages bean creation and initialization before making the fully initialized singleton available for normal dependency injection and use.
 
 
 ========================================================================================================================
 volatile
 ========================================================================================================================
 
-- Guarantees visibility and ordering
+- Guarantees visibility and ordering (Happens-before relationship)
 
 
 Why volatile doesn't make compound operations atomic:
@@ -904,18 +936,135 @@ Exits methodA(). Lock becomes available.
 
 
 ========================================================================================================================
-Atomic variables & AtomicReference
+final Field Semantics
 ========================================================================================================================
 
-- Java provides atomic classes in java.util.concurrent.atomic.
-- Internally, atomic classes typically use a mechanism called CAS (Compare-And-Set).
+- Java provides special visibility guarantees for properly constructed objects with final fields, provided the object does not escape during construction.
 
+Example:
+
+class User {
+    final int id;
+    final String name;
+
+    User(int id, String name) {
+        this.id = 101;
+        this.name = "Sai;
+    }
+}
+
+
+- When another thread obtains a reference to this object, Java guarantees that it sees:
+
+user.id   // 101
+user.name // "Sai"
+
+- This special guarantee applies to the final fields and certain state reachable through them as it existed at the end of construction.
+- However, it does not automatically guarantee visibility of ordinary non-final fields or subsequent modifications.
+
+Example:
+
+class User {
+    final int id;
+    int age;
+
+    User() {
+        id = 101;
+        age = 28;
+    }
+}
+
+- The special final-field guarantee applies to id, not age.
+- Without proper publication, you cannot rely on seeing the correct age value.
+
+
+========================================================================================================================
+Atomic variables
+========================================================================================================================
+
+- Java provides atomic classes in java.util.concurrent.atomic that allow thread-safe operations on shared variables without using explicit synchronized blocks or locks.
+- Internally, atomic classes typically use CAS-based (Compare-And-Set) retry loops .
+- CAS is an atomic operation that:
+	1. Reads the current value.
+	2. Compares it with an expected value.
+	3. If they match, updates it to a new value.
+	4. If they don't match, the update fails.
+
+- CAS is generally implemented using hardware-supported atomic instructions so it is a lock-free operation.
+
+Example:
+
+import java.util.concurrent.atomic.AtomicInteger;
+
+@Service
+class RequestService {
+
+    private final AtomicInteger requestCount = new AtomicInteger(0);
+
+    public void increment() {
+        requestCount.incrementAndGet();
+    }
+
+    public int getCount() {
+        return requestCount.get();
+    }
+}
+
+
+Important methods:
+
+Method				Purpose
+--------------------------------------------------
+get()				Read current value
+set(value)			Set value
+incrementAndGet()		Increment, then return new value
+getAndIncrement()		Return old value, then increment
+decrementAndGet()		Decrement, then return new value
+addAndGet(n)			Add n, return new value
+compareAndSet(expected, update)	Update only if current value equals expected
+
+
+------------------------------------------------------------
+ AtomicReference
+------------------------------------------------------------
+
+- It provides atomic operations on an object reference.
+
+
+Example:
+
+import java.util.concurrent.atomic.AtomicReference;
+
+class User {
+    String name;
+    int age;
+
+    User(String name, int age) {
+        this.name = name;
+        this.age = age;
+    }
+}
+
+class UserService {
+
+    private final AtomicReference<User> userRef = new AtomicReference<>(new User("Sai", 28));
+
+    public void updateUser() {
+        User updatedUser = new User("Sai", 29);
+
+        userRef.set(updatedUser);
+    }
+
+    public User getUser() {
+        return userRef.get();
+    }
+}
 
 
 
 
 ========================================================================================================================
-JMM Rules (JSR-133):
+JMM Happens-before Rules (JSR-133):
 ========================================================================================================================
 
 1. Program Order Rule: Each action in a single thread happens-before every subsequent action in that same thread (as-if-serial).
@@ -926,7 +1075,7 @@ JMM Rules (JSR-133):
 6. Interruption Rule: A thread calling interrupt() on another thread happens-before the interrupted thread detects the interrupt.
 7. Finalizer Rule: The end of an object's constructor happens-before the start of its finalize() method.
 8. Transitivity: If action A happens-before B, and B happens-before C, then A happens-before C.
-9. final Field Freeze Rule: Properly constructed final fields are guaranteed to be visible to all threads once the constructor finishes, even without volatile or synchronized (provided this doesn't escape during construction).
+9. final Field Freeze Rule: Properly constructed final fields are guaranteed to be visible to all threads once the constructor finishes, even without volatile or synchronized (provided 'this' doesn't escape during construction).
 
 
 ===============================================================================================================================================================================
