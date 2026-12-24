@@ -45,8 +45,6 @@ Synchronization		Why concurrent access needs coordination
 synchronized		Intrinsic locks, mutual exclusion, visibility, reentrancy
 Atomic variables	AtomicInteger, AtomicLong, AtomicReference, CAS
 
-Atomic variables	AtomicInteger, AtomicLong, AtomicReference, CAS
-
 
 
 Advanced synchronization mechanisms:
@@ -58,7 +56,6 @@ Conditions			Condition, await(), signal(), signalAll()
 Deadlocks			Conditions, prevention, detection, and troubleshooting
 Other concurrency problems	Starvation, livelock, contention
 
-wait(), notify(), notifyAll()	Inter-thread communication and monitor coordination
 Conditions			Condition, await(), signal(), signalAll()
 Deadlocks			Conditions, prevention, detection, and troubleshooting
 Other concurrency problems	Starvation, livelock, contention
@@ -108,6 +105,18 @@ Virtual threads (Java 21)	Platform vs virtual threads, scalability, pinning, app
 Parallel streams		Parallel execution, ForkJoinPool, common pool considerations
 Thread debugging		Thread dumps, deadlock detection, blocked threads, pool exhaustion
 Production concurrency		Request processing, database connection pools, external API calls, resource limits
+
+
+
+All concurrency problems:
+
+visibility
+instruction reordering
+race conditions - lost updates
+deadlocks
+starvation
+livelock
+contention
 
 ===============================================================================================================================================================================
 Thread fundamentals
@@ -445,7 +454,7 @@ Thread worker = new Thread(() -> {
             System.out.println("Worker completed");
 
         } catch (InterruptedException e) {   // Worker exits the sleep early and executes the catch block.
-            // InterruptedException) clears the interrupt flag, so restore it and exit
+            // InterruptedException clears the interrupt flag, so restore it and exit
             Thread.currentThread().interrupt();
             break;
         }
@@ -983,14 +992,19 @@ Atomic variables
 ========================================================================================================================
 
 - Java provides atomic classes in java.util.concurrent.atomic that allow thread-safe operations on shared variables without using explicit synchronized blocks or locks.
+	- AtomicInteger
+	- AtomicLong
+
 - Internally, atomic classes typically use CAS-based (Compare-And-Set) retry loops .
-- CAS is an atomic operation that:
-	1. Reads the current value.
-	2. Compares it with an expected value.
-	3. If they match, updates it to a new value.
-	4. If they don't match, the update fails.
+- CAS is an atomic operation at the CPU level that:
+	- Reads the current value.
+	- Compares it with an expected value.
+	- If they match, updates it to a new value.
+	- If they don't match, the update fails.
 
 - CAS is generally implemented using hardware-supported atomic instructions so it is a lock-free operation.
+- The JVM compiles compareAndSet() down to a single, indivisible CPU hardware instruction (such as LOCK CMPXCHG on x86).
+ 
 
 Example:
 
@@ -1061,6 +1075,20 @@ class UserService {
 }
 
 
+- AtomicReference does NOT make the object itself thread-safe. So, userRef.get().age++ is not thread safe.
+
+
+------------------------------------------------------------
+Use cases
+------------------------------------------------------------
+
+Use case					Suitable class
+--------------------------------------------------------------
+Request counter					AtomicInteger
+Concurrent sequence generation			AtomicLong
+Updating application configuration snapshots	AtomicReference
+Replacing immutable user/session state		AtomicReference
+Tracking shared status				AtomicReference or AtomicBoolean
 
 
 ========================================================================================================================
@@ -1086,24 +1114,138 @@ Phase 3 — Advanced synchronization mechanisms
 wait(), notify(), notifyAll()
 ========================================================================================================================
 
+- These three methods are part of Java's Object class and are used for inter-thread communication.
+- wait() is used to eliminate the problems with busy waiting
+
+
+while (data == null) {
+    // Keep checking
+}
+
+
+Problems:
+
+- CPU cycles are wasted checking repeatedly.
+- The thread remains active even though there is no work to do.
+- It becomes inefficient when the wait is long.
+
+
+Note: All three methods must be called while owning the same object's intrinsic lock. Otherwise, Java throws IllegalMonitorStateException.
+
 ------------------------------------------------------------
 object.wait()
 ------------------------------------------------------------
 
-- It tells the current thread "I will wait until another thread signals me that I may continue."
-- wait() releases the object's intrinsic lock while waiting.
+- When it is called, the current releases the object's monitor and waits for notification, interruption, or another permitted wake-up.
+
+Example:
+
+//Thread 1
+synchronized (lock) {
+    System.out.println("Waiting...");
+    lock.wait();
+    System.out.println("Resumed!");
+}
+
+//Thread 2
+synchronized (lock) {
+    System.out.println("Notifying...");
+    lock.notify();
+}
+
+
+Execution:
+
+1. Thread 1 acquires the lock
+   It enters the synchronized block.
+
+2. Thread 1 calls lock.wait()
+   It releases the monitor lock and enters WAITING state.
+
+3. Thread 2 acquires the same lock
+   Since Thread 1 released it, Thread 2 can enter its synchronized block.
+
+4. Thread 2 calls lock.notify()
+   One thread waiting on lock is selected for notification.
+
+5. Thread 2 exits the synchronized block
+   It releases the monitor lock.
+
+6. Thread 1 reacquires the lock
+   Thread 1 can now continue execution after wait().
+
+
+- Always use while with wait() instead of if. 
+
+
+synchronized (lock) {
+    if (!dataAvailable) {
+        lock.wait();
+    }
+
+    processData();
+}
+
+
+- Because, When a thread wakes up, it is not guaranteed that the condition it was waiting for is still true.
+
+
+synchronized (lock) {
+    while (!dataAvailable) {
+        lock.wait();
+    }
+
+    processData();
+}
+
 
 ------------------------------------------------------------
-object.notify()
+object.notify() vs object.notifyAll()
 ------------------------------------------------------------
 
+- object.notify() wakes one arbitrarily selected thread waiting on that object's monitor while object.notifyAll() Wakes all threads waiting on that object's monitor.
+- Neither method immediately releases the lock or transfers it to the waiting thread. The notifying thread must first release the monitor.
 
 
 ------------------------------------------------------------
-object.notifyAll()
+Production Example: Producer–Consumer
 ------------------------------------------------------------
 
+- Producer adds data.
+- Consumer removes data.
+- Consumer waits if the resource is empty.
+- Producer waits if the resource is full.
 
+
+class SharedResource {
+
+    private Integer data;
+
+    public synchronized void produce(int value) throws InterruptedException {
+
+        while (data != null) {
+            wait();
+        }
+
+        data = value;
+        System.out.println("Produced: " + value);
+
+        notifyAll();
+    }
+
+    public synchronized void consume() throws InterruptedException {
+
+        while (data == null) {
+            wait();
+        }
+
+        System.out.println("Consumed: " + data);
+
+        data = null;
+
+        notifyAll();
+    }
+}
 
 ========================================================================================================================
 Explicit locks
@@ -1182,6 +1324,7 @@ if (lock.tryLock(2, TimeUnit.SECONDS)) {
 
 - This is useful in situations where you don't want a thread waiting indefinitely for a resource.
 
+
 ------------------------------------------------------------
 Fairness
 ------------------------------------------------------------
@@ -1203,6 +1346,90 @@ ReentrantLock lock = new ReentrantLock(true);
 
 - Here, true requests a fair locking policy.
 - Threads waiting for the lock are generally given access in the order they requested it.
+
+
+========================================================================================================================
+Conditions
+========================================================================================================================
+
+- These are the explicit-lock equivalents of wait(), notify(), and notifyAll().
+	- Condition
+	- await()
+	- signal()
+	- signalAll()
+
+
+Example:
+
+import java.util.LinkedList;
+import java.util.Queue;
+import java.util.concurrent.locks.*;
+
+class BoundedQueue {
+
+    private final Queue<Integer> queue = new LinkedList<>();
+    private final int capacity = 5;
+
+    private final ReentrantLock lock = new ReentrantLock();
+
+    private final Condition notFull = lock.newCondition();
+    private final Condition notEmpty = lock.newCondition();
+
+    public void produce(int value) throws InterruptedException {
+
+        lock.lock();
+
+        try {
+            while (queue.size() == capacity) {
+                notFull.await();
+            }
+
+            queue.add(value);
+
+            System.out.println("Produced: " + value);
+
+            notEmpty.signal();
+
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    public int consume() throws InterruptedException {
+
+        lock.lock();
+
+        try {
+            while (queue.isEmpty()) {
+                notEmpty.await();
+            }
+
+            int value = queue.remove();
+
+            System.out.println("Consumed: " + value);
+
+            notFull.signal();
+
+            return value;
+
+        } finally {
+            lock.unlock();
+        }
+    }
+}
+
+========================================================================================================================
+Deadlocks
+========================================================================================================================
+
+Conditions, prevention, detection, and troubleshooting
+
+========================================================================================================================
+Other concurrency problems	
+========================================================================================================================
+
+Starvation, livelock, contention
+
 
 
 ===============================================================================================================================================================================
@@ -1456,7 +1683,6 @@ Combine their results.
 Execute another task when all three finish.
 Handle exceptions centrally.
 Avoid blocking while waiting for each result.
-
 
 
 ===============================================================================================================================================================================
