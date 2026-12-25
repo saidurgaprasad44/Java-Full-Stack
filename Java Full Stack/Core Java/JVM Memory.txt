@@ -423,7 +423,7 @@ Old Generation		Mark-Sweep and/or Mark-Compact		Many objects survive for a long 
 Collectors
 ========================================================================================================================
 
-- Different applications have different performance requirements like throughput, latency.
+- Different applications have different performance requirements: throughput, latency.
 - Throughput is the percentage of total time your app spends running your code versus doing garbage collection.
 - Latency measures responsiveness for a single operation
 
@@ -598,10 +598,49 @@ Profiling tools like Eclipse MAT or Java Flight Recorder help:
 
 
 ========================================================================================================================
- Common JVM Flags by Category
+Thread Dumps
 ========================================================================================================================
 
-- JVM flags generally follow three prefixes: 
+- A thread dump captures the current state and stack traces of application threads.
+
+Example:
+
+"Thread-1":
+    BLOCKED
+    waiting to lock <0xA>
+    locked <0xB>
+
+"Thread-2":
+    BLOCKED
+    waiting to lock <0xB>
+    locked <0xA>
+
+
+- You can capture a thread dump using:
+
+jcmd <pid> Thread.print
+or
+jstack <pid>
+
+
+- Find your Java Process ID (<pid>) using:
+
+jcmd
+
+Output:
+
+14820 com.example.DeadlockDemo
+9312 jdk.jcmd/sun.tools.jcmd.JCmd
+
+
+- Run jcmd under the same OS user that started the Java process
+
+
+========================================================================================================================
+ Common JVM Startup Flags
+========================================================================================================================
+
+- JVM Startup flags generally follow three prefixes: 
 	- standard (-X)
 	- non-standard (-Xms, -Xmx)
 	- advanced/behavioral (-XX:)

@@ -56,9 +56,7 @@ Conditions			Condition, await(), signal(), signalAll()
 Deadlocks			Conditions, prevention, detection, and troubleshooting
 Other concurrency problems	Starvation, livelock, contention
 
-Conditions			Condition, await(), signal(), signalAll()
-Deadlocks			Conditions, prevention, detection, and troubleshooting
-Other concurrency problems	Starvation, livelock, contention
+Other concurrency problems	livelock, contention
 
 
 
@@ -346,7 +344,7 @@ BLOCKED
 WAITING
 ------------------------------------------------------------
 
-- When the thread pauses indefinitely until another thread explicitly wakes it up.
+- When the thread voluntarily pauses indefinitely until another thread explicitly wakes it up.
 - Calling object.wait(), otherThread.join(), or LockSupport.park() without a timeout.
 - Another thread calls object.notify(), object.notifyAll(), or the joined thread finishes executing.
 
@@ -868,8 +866,9 @@ Why volatile doesn't make compound operations atomic:
 synchronized
 ========================================================================================================================
 
-- Every Java object has a built-in locking mechanism called intrinsic lock, also known as a monitor lock.
-- You acquire it using synchronized.
+- Guarantees visibility, ordering, and mutual exclusion
+- The JMM's happens-before rules prevent writes inside the synchronized block from leaking past the unlock (and reads from being pulled before the lock)
+- synchronized uses object's built-in locking mechanism called intrinsic lock, also known as a monitor lock.
 
 
 Example:
@@ -1106,6 +1105,10 @@ JMM Happens-before Rules (JSR-133):
 9. final Field Freeze Rule: Properly constructed final fields are guaranteed to be visible to all threads once the constructor finishes, even without volatile or synchronized (provided 'this' doesn't escape during construction).
 
 
+
+
+
+
 ===============================================================================================================================================================================
 Phase 3 — Advanced synchronization mechanisms
 ===============================================================================================================================================================================
@@ -1136,7 +1139,7 @@ Note: All three methods must be called while owning the same object's intrinsic 
 object.wait()
 ------------------------------------------------------------
 
-- When it is called, the current releases the object's monitor and waits for notification, interruption, or another permitted wake-up.
+- When it is called, the current thread releases the object's monitor and waits for notification, interruption, or another permitted wake-up.
 
 Example:
 
@@ -1183,7 +1186,7 @@ synchronized (lock) {
         lock.wait();
     }
 
-    processData();
+    // Continue processing
 }
 
 
@@ -1195,16 +1198,16 @@ synchronized (lock) {
         lock.wait();
     }
 
-    processData();
+    // Continue processing
 }
-
 
 ------------------------------------------------------------
 object.notify() vs object.notifyAll()
 ------------------------------------------------------------
 
-- object.notify() wakes one arbitrarily selected thread waiting on that object's monitor while object.notifyAll() Wakes all threads waiting on that object's monitor.
-- Neither method immediately releases the lock or transfers it to the waiting thread. The notifying thread must first release the monitor.
+- object.notify() wakes one arbitrarily selected thread waiting on that object's monitor, while object.notifyAll() wakes all threads waiting on that object's monitor.
+- Neither method immediately releases the lock.
+- The notifying thread must release the lock and the notified thread must reacquire the lock before returning from wait().
 
 
 ------------------------------------------------------------
@@ -1326,6 +1329,18 @@ if (lock.tryLock(2, TimeUnit.SECONDS)) {
 
 
 ------------------------------------------------------------
+ReentrantReadWriteLock
+------------------------------------------------------------
+
+
+
+
+
+
+
+
+
+------------------------------------------------------------
 Fairness
 ------------------------------------------------------------
 
@@ -1357,6 +1372,60 @@ Conditions
 	- await()
 	- signal()
 	- signalAll()
+
+------------------------------------------------------------
+Condition
+------------------------------------------------------------
+
+- Condition is an interface that provides thread coordination mechanisms associated with a Lock.
+- It acts as a dedicated waiting queue tied to a lock, where threads wait until a specific state becomes true.
+- We obtain a Condition using:
+
+
+ReentrantLock lock = new ReentrantLock();
+Condition condition = lock.newCondition();
+
+
+Important methods:
+
+Condition method	Purpose
+--------------------------------------------------------------
+await()			Releases the associated lock and waits
+signal()		Wakes one thread waiting on this condition
+signalAll()		Wakes all threads waiting on this condition
+await(timeout, unit)	Waits for a specified duration
+awaitUninterruptibly()	Waits without terminating the wait due to interruption
+
+
+Example:
+
+//Thread 1
+lock.lock();
+
+try {
+    while (!dataAvailable) {
+        condition.await();
+    }
+    //process further	
+} finally {
+    lock.unlock();
+}
+
+
+// Thread 2
+lock.lock();
+
+try {
+    dataAvailable = true;
+    condition.signal();
+} finally {
+    lock.unlock();
+}
+
+
+- signal() does not immediately release the lock.
+- The signalling thread must release the lock and the signalled thread must reacquire the lock before returning from await().
+- The real advantage is that with Condition, we can create two separate waiting queues using the same lock.
 
 
 Example:
@@ -1418,22 +1487,318 @@ class BoundedQueue {
     }
 }
 
+- 
+
+------------------------------------------------------------
+signal() vs signalAll()
+------------------------------------------------------------
+
+signal()					signalAll()
+------------------------------------------------------------
+Wakes one waiting thread			Wakes all waiting threads
+Less unnecessary contention			Can create more lock contention
+Useful when one thread can make progress	Useful when multiple waiters may need to re-evaluate their conditions
+
+
 ========================================================================================================================
 Deadlocks
 ========================================================================================================================
 
-Conditions, prevention, detection, and troubleshooting
+- A deadlock occurs when two or more threads are permanently blocked because each thread is waiting for a resource or lock held by another thread in the group.
+
+
+Example:
+
+- In a banking application two threads transferring money between two accounts concurrently.
+
+
+class BankAccount {
+    private final int id;
+
+    BankAccount(int id) {
+        this.id = id;
+    }
+
+    public int getId() {
+        return id;
+    }
+}
+
+void transfer(BankAccount from, BankAccount to) {
+
+    synchronized (from) {
+        synchronized (to) {
+            // Transfer money
+        }
+    }
+}
+
+
+- Thread 1 acquires Account A's lock.
+- Thread 2 acquires Account B's lock.
+- Thread 1 tries to acquire Account B's lock, but Thread 2 owns it.
+- Thread 2 tries to acquire Account A's lock, but Thread 1 owns it.
+- Both threads wait indefinitely.
+
+
+------------------------------------------------------------
+Coffman Conditions
+------------------------------------------------------------
+
+- If you break at least one condition, you prevent this classical deadlock scenario.
+
+
+Mutual exclusion (The Lock's Rule):
+- At least one resource (like a synchronized monitor or ReentrantLock) can be held by only one thread at a time.
+- If multiple threads could read/use the resource simultaneously without blocking (like a ReadLock or an immutable object), nobody would ever get stuck waiting.
+
+Hold and wait (The Thread's Greedy Behavior):
+- A thread is currently holding at least one lock while simultaneously waiting to acquire another lock.
+- If a thread had to either grab all its needed locks at once or drop its current lock before asking for a second one, it wouldn't block other threads while waiting.
+
+No preemption (The OS/JVM's Rule)
+- A lock cannot be forcibly taken away from a thread. Only the thread holding the lock can voluntarily release it (e.g., by exiting its synchronized block)
+- In Java, synchronized locks have no preemption—Thread B cannot rip a monitor lock away from Thread A, no matter how long Thread A takes.
+- Using ReentrantLock.tryLock(timeout) effectively breaks this condition by allowing a thread to back off instead of waiting forever
+
+Circular wait
+- A closed chain of threads exists where Thread A waits for a lock held by Thread B, and Thread B waits for a lock held by Thread C and Thread C waits for a lock held by Thread A 
+- You can easily have Mutual Exclusion, Hold and Wait, and No Preemption without a deadlock if there is no circular wait.
+- It only becomes a permanent deadlock when the waiting forms a closed circle so nobody can ever finish
+
+------------------------------------------------------------
+Prevention
+------------------------------------------------------------
+
+- The most effective strategy is to prevent at least one of the four necessary conditions.
+
+
+Technique 1: Consistent lock ordering
+- Always acquire locks in a consistent order.
+
+void transfer(BankAccount from, BankAccount to) {
+
+    BankAccount first = from.getId() < to.getId() ? from : to;
+    BankAccount second = from.getId() < to.getId() ? to : from;
+
+    synchronized (first) {
+        synchronized (second) {
+            // Transfer money
+        }
+    }
+}
+
+- Here, we acquire the account with the lower ID first.
+- This breaks circular wait condition.
+
+
+Technique 2: Avoid nested locks where possible
+- If possible, redesign the operation to avoid holding both locks simultaneously.
+- For example, perform independent work outside the critical section, or use a higher-level concurrency mechanism.
+- This breaks hold-and-wait condition.
+
+
+Technique 3: Use tryLock() with timeout
+
+ReentrantLock lockA = new ReentrantLock();
+ReentrantLock lockB = new ReentrantLock();
+
+void performOperation() throws InterruptedException {
+
+    if (lockA.tryLock(2, TimeUnit.SECONDS)) {
+
+        try {
+            if (lockB.tryLock(2, TimeUnit.SECONDS)) {
+                try {
+                    // Perform operation
+                } finally {
+                    lockB.unlock();
+                }
+            }
+        } finally {
+            lockA.unlock();
+        }
+    }
+}
+
+- It breaks hold-and-wait and No Preemption conditions.
+
+
+Technique 4: Reduce lock scope
+- A thread holding lock even while waiting for an external API response can cause significant contention and increase the chance of deadlocks if other locks are involved.
+
+synchronized (this) {
+    readData();
+    callExternalApi();
+    updateData();
+}
+
+- A better design is to keep critical sections small:
+
+Data data = readData();
+ApiResponse response = callExternalApi(data);
+
+synchronized (this) {
+    updateData(response);
+}
+
+- It reduces hold-and-wait condition.
+
+
+------------------------------------------------------------
+Detection
+------------------------------------------------------------
+
+- Java provides several ways.
+
+
+Method 1: Thread dumps
+- You can capture a thread dump using:
+
+jcmd <pid> Thread.print
+or 
+jstack <pid>
+
+- On a JVM that detects a deadlock, the thread dump may explicitly report: Found one Java-level deadlock:
+
+
+
+Method 2: ThreadMXBean
+- Java also provides a programmatic way to detect deadlocked threads.
+
+import java.lang.management.ManagementFactory;
+import java.lang.management.ThreadMXBean;
+
+class DeadlockDetector {
+
+    public static void detect() {
+
+        ThreadMXBean bean =
+                ManagementFactory.getThreadMXBean();
+
+        long[] threadIds = bean.findDeadlockedThreads();
+
+        if (threadIds != null) {
+            System.out.println("Deadlock detected!");
+
+            for (long id : threadIds) {
+                System.out.println(
+                    bean.getThreadInfo(id, true, true)
+                );
+            }
+        }
+    }
+}
+
+
+------------------------------------------------------------
+Troubleshooting
+------------------------------------------------------------
+
+- Imagine your Spring Boot application suddenly stops processing some requests.
+- You observe:
+	- Application is running.
+	- CPU usage is relatively low.
+	- Memory usage looks normal.
+	- Some HTTP requests never complete.
+	- Several Tomcat request threads appear blocked.
+
+Production investigation workflow:
+
+1. Observe application symptoms
+   Check request latency, timeouts, thread-pool utilization and error rates.
+
+2. Capture a thread dump 
+   Use jcmd or jstack.
+
+3. Identify blocked threads
+   Inspect their stack traces and lock ownership.
+
+4. Look for circular dependencies
+   Check whether Thread A waits for a lock owned by Thread B, while Thread B waits for a lock owned by Thread A.
+
+5. Identify the problematic code
+   Trace the lock acquisition paths back to application methods.
+
+6. Fix and validate
+   Apply consistent lock ordering, reduce lock scope, or redesign the shared-state coordination. Reproduce the scenario in testing.
+
 
 ========================================================================================================================
 Other concurrency problems	
 ========================================================================================================================
 
-Starvation, livelock, contention
+------------------------------------------------------------
+Starvation
+------------------------------------------------------------
+
+- Starvation occurs when a thread continuously fails to get a shared resource (a CPU core, a thread pool worker, or an object monitor lock), while other threads keep making progress.
+
+
+Unfair Lock Starvation:
+- Occurs when multiple threads accessing a shared resource using a non-fair ReentrantLock
+
+
+
+Thread-pool Starvation:
+- When all worker threads in a pool are blocked waiting for tasks that are stuck in that very same pool's queue, waiting for a worker thread to become free.
+
+ExecutorService pool = Executors.newFixedThreadPool(2);
+
+Runnable parentTask = () -> {
+    System.out.println("Parent running, waiting for child...");
+    Future<?> child = pool.submit(() -> System.out.println("Child running"));
+    try {
+        child.get(); // the worker thread WAITS forever!
+    } catch (Exception e) {
+        Thread.currentThread().interrupt();
+    }
+};
+
+// Submitting 2 parent tasks completely starves the 2-thread pool
+pool.submit(parentTask);
+pool.submit(parentTask);
+
+- Running slow blocking I/O database calls, HTTP requests, or Thread.sleep() inside on a small CPU-bound pool can also cause Thread-pool starvation.
+- Unbounded queue + slow consumers: If tasks take longer to finish than the rate at which new tasks arrive, the queue grows endlessly and newly submitted tasks wait longer and longer before ever getting a thread.
+
+
+
+Thread priority:
+- Java allows thread priorities: thread.setPriority(Thread.MAX_PRIORITY);
+- When high-priority threads receive preferential scheduling, depending on the JVM and operating system, lower-priority threads may get less CPU time under heavy load.
+
+
+
+Read-Write Locks:
+- If a steady stream of reader threads constantly acquires the read lock, a waiting writer thread can starve because it cannot acquire the write lock until all readers finish.
+
+
+
+Prevention:
+- Use fair locks when fairness is more important than maximum throughput.
+- Avoid holding locks for long periods.
+- Avoid unnecessarily prioritizing certain threads.
+- Never block on tasks submitted to the same pool
+- Use appropriate thread-pool sizing and task scheduling: Isolate I/O from CPU-bound pools
+- Instead of calling .get() inside a worker thread, chain work asynchronously using CompletableFuture.thenApplyAsync() or thenCompose().
+- Monitor thread waiting times.
+
+
+------------------------------------------------------------
+Livelock
+------------------------------------------------------------
+
+
+
+------------------------------------------------------------
+Contention
+------------------------------------------------------------
 
 
 
 ===============================================================================================================================================================================
-Phase 4 — Thread pools and task management
+Phase 4 — Thread pools and task management/scheduling
 ===============================================================================================================================================================================
 
 ========================================================================================================================
